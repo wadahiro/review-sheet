@@ -462,12 +462,6 @@
     "sha": "b45ce4de9eebe160"
   },
   {
-    "file": "tests/fixtures/projects/ansible-basic/input.json",
-    "parser": "json",
-    "count": 3430,
-    "sha": "906cac6b74daab6a"
-  },
-  {
     "file": "tests/fixtures/projects/ansible-basic/inventories/production/group_vars/db.yml",
     "parser": "yaml",
     "count": 12,
@@ -636,12 +630,6 @@
     "sha": "4e0f584bedd514b2"
   },
   {
-    "file": "tests/fixtures/projects/ansible-basic/sheet.html",
-    "parser": "generic",
-    "count": 2075,
-    "sha": "0262d7576ef8858f"
-  },
-  {
     "file": "tests/fixtures/projects/ansible-basic/site.yml",
     "parser": "yaml",
     "count": 12,
@@ -664,12 +652,6 @@
     "parser": "ini",
     "count": 7,
     "sha": "b45ce4de9eebe160"
-  },
-  {
-    "file": "tests/fixtures/projects/ansible-httpd/input.json",
-    "parser": "json",
-    "count": 473,
-    "sha": "ef1b4ccb0ee2c0bb"
   },
   {
     "file": "tests/fixtures/projects/ansible-httpd/inventories/production/group_vars/web.yml",
@@ -744,12 +726,6 @@
     "sha": "b3e6d0a2fea80533"
   },
   {
-    "file": "tests/fixtures/projects/ansible-httpd/sheet.html",
-    "parser": "generic",
-    "count": 2075,
-    "sha": "030d43fec1f7664a"
-  },
-  {
     "file": "tests/fixtures/projects/ansible-httpd/site.yml",
     "parser": "yaml",
     "count": 3,
@@ -760,12 +736,6 @@
     "parser": "ini",
     "count": 3,
     "sha": "6d0fde33915de21d"
-  },
-  {
-    "file": "tests/fixtures/projects/ansible-keycloak/input.json",
-    "parser": "json",
-    "count": 3309,
-    "sha": "4285d6cc55a32e47"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/inventories/production/group_vars/keycloak.yml",
@@ -918,12 +888,6 @@
     "sha": "6fc797e72d877288"
   },
   {
-    "file": "tests/fixtures/projects/ansible-keycloak/sheet.html",
-    "parser": "generic",
-    "count": 2075,
-    "sha": "0e42277d91f23239"
-  },
-  {
     "file": "tests/fixtures/projects/ansible-keycloak/site.yml",
     "parser": "yaml",
     "count": 3,
@@ -942,12 +906,6 @@
     "sha": "e3b0c44298fc1c14"
   },
   {
-    "file": "tests/fixtures/projects/cdk-snapshot/input.json",
-    "parser": "json",
-    "count": 290,
-    "sha": "125d1471f077cd2a"
-  },
-  {
     "file": "tests/fixtures/projects/cdk-snapshot/review-sheet/build.yml",
     "parser": "yaml",
     "count": 18,
@@ -958,12 +916,6 @@
     "parser": "yaml",
     "count": 72,
     "sha": "92c0e45ec07c8646"
-  },
-  {
-    "file": "tests/fixtures/projects/cdk-snapshot/sheet.html",
-    "parser": "generic",
-    "count": 2075,
-    "sha": "895f2c85d8c7f79a"
   },
   {
     "file": "tests/fixtures/projects/cdk-snapshot/snapshots/ProductionApiStack.template.json",

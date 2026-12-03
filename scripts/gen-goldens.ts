@@ -24,10 +24,16 @@ export const GOLDEN_FILE = "tests/goldens/extraction.json";
 
 // Everything the repo owns, minus what it merely vendors. A parser reading a
 // dependency's YAML is not a fact about this project.
-const FIND =
-  `find tests/fixtures -type f ` +
-  `-not -path "*/.venv/*" -not -path "*/node_modules/*" -not -path "*/out/*" ` +
-  `-not -path "*/collections/*" -not -name "*.lock"`;
+//
+// "Owns" is asked of git (`--exclude-standard` drops what is gitignored), not of
+// the file system: a fixture project's generated `input.json` / `sheet.html`
+// are gitignored build outputs carrying `generated_at`, so a hash of them moves
+// on every regeneration and says nothing about a parser — measured, the same
+// code regenerated twice differs in that one line, and this test failed on any
+// checkout that had built them.
+const VENDORED = /(^|\/)(\.venv|node_modules|out|collections)\//;
+const LOCKFILE = /\.lock$/;
+const LISTING = "git ls-files --cached --others --exclude-standard -- tests/fixtures";
 
 export type GoldenRow = { file: string; parser: string; count: number; sha: string; format?: string };
 
@@ -103,7 +109,11 @@ export function buildGoldens(files: string[]): GoldenRow[] {
 // A file read two ways is two rows, so the identity has to say which reading.
 export const goldenKey = (r: GoldenRow): string => (r.format ? `${r.file}#${r.format}` : r.file);
 
-export const goldenFiles = (): string[] => execSync(FIND, { encoding: "utf-8" }).trim().split("\n").filter(Boolean);
+export const goldenFiles = (): string[] =>
+  execSync(LISTING, { encoding: "utf-8" })
+    .trim()
+    .split("\n")
+    .filter((f) => f !== "" && !VENDORED.test(f) && !LOCKFILE.test(f));
 
 if (import.meta.main) {
   const detail = process.argv.indexOf("--detail");
