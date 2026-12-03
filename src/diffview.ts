@@ -11,7 +11,7 @@
 
 import type { SheetData, CategoryData, ParamData, ReviewItem } from "./prompt.js";
 import { pickLang } from "./types.js";
-import { alignValues, diffParam, type DiffStatus, type ParamChangeKind } from "./diff.js";
+import { alignValues, diffParam, optionsText, realignByKey, type AmbiguousKey, type DiffStatus, type ParamChangeKind } from "./diff.js";
 
 export type DiffStatusMap = Map<string, DiffStatus>;
 
@@ -106,6 +106,27 @@ export function buildDiffModel(
         param.value = from.value;
         reviews.push({ id: `diff:${path}:${key}:value`, status: "pending", target: { sheet, category: path, param: key, field: "value" }, changes: [{ field: "value", current: from.value, suggested: to.value! }] });
       }
+      // The product's own description of the setting. Shown as the same old -> new
+      // a changed description is, on the column that carries it — `type` and
+      // `scope` are `extra` columns and `options` the one built from the option
+      // list. Gated on what diffParam found, so the two can never disagree
+      // about whether something changed.
+      for (const f of classified.fields) {
+        if (f.field !== "type" && f.field !== "scope" && f.field !== "options") continue;
+        const text = (p: ParamData): string | undefined =>
+          f.field === "options" ? optionsText(p.options, "en") : p.extra?.[f.field];
+        const was = text(from) ?? "";
+        const now = text(to) ?? "";
+        if (was === now) continue;
+        // The cell carries the OLD text and the review the new one, as for every
+        // other changed field. Only where the row has a column for it: `options`
+        // is a structured list on a row that has no text column for it, and a
+        // stray `extra` entry there would be a value nothing displays.
+        if (to.extra?.[f.field] !== undefined || from.extra?.[f.field] !== undefined) {
+          param.extra = { ...(param.extra ?? {}), [f.field]: was };
+        }
+        reviews.push({ id: `diff:${path}:${key}:${f.field}`, status: "pending", target: { sheet, category: path, param: key, field: f.field }, changes: [{ field: f.field, current: was, suggested: now }] });
+      }
       for (const f of FIELDS) {
         // Prose fields (description/remarks) are LangText; the sheets fed here are
         // already localized to a single language, so resolve to plain strings.
@@ -165,7 +186,15 @@ export function buildDiffModel(
     const onlyRemoved = !pair.to;
     const categories: CategoryData[] = [];
     let anyChanged = false;
-    for (const cp of merge(pair.from?.categories ?? [], pair.to?.categories ?? [], (c) => c.name)) {
+    // A sheet that declares its rows the same from one version to the next is
+    // joined by key, read in the baseline's organisation — a regrouped row is a
+    // moved row and not a removed one and an added one. A key filed in two places
+    // cannot be joined and stays where it is (never merged silently).
+    const toCategories =
+      pair.from && pair.to && pair.to.compare_by_key === true
+        ? realignByKey(pair.from, pair.to, name, [] as AmbiguousKey[])
+        : (pair.to?.categories ?? []);
+    for (const cp of merge(pair.from?.categories ?? [], toCategories, (c) => c.name)) {
       const sub = mergeCategory(name, "", cp.from, cp.to);
       if (sub) {
         if (sub.st !== "unchanged") anyChanged = true;
@@ -175,7 +204,17 @@ export function buildDiffModel(
     const st: DiffStatus = onlyAdded ? "added" : onlyRemoved ? "removed" : (anyChanged ? "changed" : "unchanged");
     status.set(sheetKey(name), st);
     if (changedOnly && st === "unchanged") continue;
-    sheets.push({ name, role: (pair.to ?? pair.from)!.role, file_path: (pair.to ?? pair.from)!.file_path, categories });
+    const shown = (pair.to ?? pair.from)!;
+    sheets.push({
+      name,
+      role: shown.role,
+      file_path: shown.file_path,
+      // What the sheet is ABOUT travels with it: without this a sheet whose unset
+      // rows are its content opened empty in a comparison — every row of a
+      // dictionary is unset, so its comparison showed a title and nothing under it.
+      ...(shown.unset_is_content === true ? { unset_is_content: true } : {}),
+      categories,
+    });
   }
 
   return { sheets, reviews, status, kinds, summary };

@@ -532,6 +532,10 @@
             "$ref": "#/$defs/category"
           }
         },
+        "compare_by_key": {
+          "type": "boolean",
+          "description": "This sheet's rows are the same rows from one version to the next, wherever a version files them, so a comparison joins them by key alone and reads the result in the baseline's organisation. A product dictionary regroups its settings between releases; without this a regrouped setting reads as removed and added."
+        },
         "unset_is_content": {
           "type": "boolean",
           "description": "This sheet's unset rows ARE its content. A sheet whose whole subject is the product's own defaults has nothing else on it, so the filter that hides unset rows leaves a page showing its own title and nothing more. Written by `generate --keep-unset`, and settable by a build that knows the same about one of its sheets."

@@ -17,6 +17,20 @@ export type CellDiff = {
   to?: string;
 };
 
+// The values a setting accepts, as one line a person reads (`a (Name) | b`). One
+// spelling for the catalog's options column and for what a comparison shows
+// changing there, so the two cannot disagree about what the cell says. Labels
+// arrive already in one language, or as a LangText that `lang` resolves.
+export function optionsText(options: { value: string; label?: unknown }[] | undefined, lang: "ja" | "en"): string | undefined {
+  if (options === undefined || options.length === 0) return undefined;
+  return options
+    .map((o) => {
+      const label = pickLang(o.label as Parameters<typeof pickLang>[0], lang);
+      return label !== undefined && label !== "" && label !== o.value ? `${o.value} (${label})` : o.value;
+    })
+    .join(" | ");
+}
+
 export type FieldDiff = { field: "description" | "default" | "remarks" | "type" | "scope" | "options"; from?: string; to?: string };
 
 // WHAT KIND of thing changed about a row, which "changed" alone cannot say and
@@ -460,7 +474,7 @@ export function diffSheets(
     }
 
     const toCategories =
-      opts.crossCategory && pair.from && pair.to
+      (opts.crossCategory || pair.to?.compare_by_key === true) && pair.from && pair.to
         ? realignByKey(pair.from, pair.to, (pair.to ?? pair.from)!.name, ambiguousKeys)
         : (pair.to?.categories ?? []);
     const categories = mergeByKey(pair.from?.categories ?? [], toCategories, (c) => c.name).map((cp) =>

@@ -370,6 +370,16 @@ export type Sheet = {
   // SheetData. Written by `generate --keep-unset`, which is the same decision
   // said once: spare this sheet's unset rows from the cut, and show them.
   unset_is_content?: boolean;
+  // This sheet's rows are the same rows from one version to the next, wherever a
+  // version files them: a comparison joins them by KEY alone and reads the
+  // result in the baseline's own organisation (diff.ts's realignByKey), instead
+  // of by which category each version happens to file them under.
+  //
+  // Declared, never inferred: two models that file one setting in two places and
+  // two models that have two settings of one name are indistinguishable from the
+  // rows. A product dictionary is the case — it regroups its settings between
+  // releases, and without this a regrouped setting reads as removed AND added.
+  compare_by_key?: boolean;
   compare_components?: boolean | "always";
   // Which environment of one component answers which of another, where the
   // components do not share an environment name — see the project metadata's

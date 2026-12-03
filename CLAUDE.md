@@ -24,8 +24,8 @@ bun run typecheck           # tsc --noEmit over src/ AND tests/ (tsconfig.json a
 bun run src/cli.ts import -f <conf>... -o <file>  # draft a model (with source maps) from config files
 bun run src/cli.ts generate -i <file>... -o <file>  # generate HTML (multiple inputs = version history, ordered by date)
 bun run src/cli.ts generate -i <file> --format md -o <dir>  # the same model as a markdown SET: one file per sheet, chapter tree as directories
-bun run src/cli.ts generate --dictionary <product@version.yml>... -o <file>  # a dictionary as its own sheet (several files of one product = versions to compare)
-bun run src/cli.ts diff --dictionary <old.yml> <new.yml>  # what changed between two versions of one dictionary
+bun run src/cli.ts generate --dictionary <product@version.yml>... -o <file>  # dictionaries as sheets: files of one version = one release, a sheet per product (Keycloak is three); several versions = releases to compare
+bun run src/cli.ts diff --dictionary <old.yml> <new.yml>  # what changed between two versions, product to product (each side may be several files)
 bun run src/cli.ts validate -i <file>            # validate a model / review / dictionary / overlay (JSON or YAML)
 bun run src/cli.ts verify -i <input>             # verify source maps resolve in the real config files (--md <dir>: and that a committed markdown set still describes this model)
 bun run src/cli.ts apply -i <input> -r <review.json>  # apply reviewed value changes (dry-run; --write to commit)

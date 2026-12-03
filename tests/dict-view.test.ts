@@ -1,20 +1,45 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 if (typeof (globalThis as { document?: unknown }).document === "undefined") GlobalRegistrator.register();
 
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, afterEach } from "bun:test";
 import { h, render } from "preact";
-import { mkdtempSync, writeFileSync, mkdirSync } from "fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 import { Root } from "../src/html/app";
-import { loadDictionaryFile, dictionaryToInput, parseDictionaryFileName } from "../src/dict-view";
+import { navAnchorId, paramAnchorId } from "../src/html/anchors";
+import { loadDictionaryFile, dictionaryToInput, dictionarySnapshots, mergeDictionaryModels, parseDictionaryFileName, type LoadedDictionary } from "../src/dict-view";
 import { parseDictionary } from "../src/providers/dictionary";
 import { diffSheets, diffParam } from "../src/diff";
+import { buildDiffModel, rowKey } from "../src/diffview";
 import { validateInput } from "../src/validate";
 import { PRESENCE_VALUE } from "../src/types";
 import type { Category, Parameter } from "../src/types";
 
 const doc = (yaml: string) => parseDictionary("t.yml", yaml);
+
+// Every Root drawn here is taken down again. The viewer registers listeners on the
+// window and writes the address bar; left mounted, they outlive this file and
+// change what a later file's viewer test reads (measured: the artifact panel's
+// "keeps the row in the fragment" test failed only when this file ran first).
+const mounted: HTMLElement[] = [];
+const mountRoot = (payload: unknown): HTMLElement => {
+  document.body.innerHTML = "";
+  location.hash = "#1";
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  mounted.push(host);
+  render(h(Root, { payload: payload as never, reviewEnabled: false, initialLang: "en", server: false }), host);
+  return host;
+};
+afterEach(() => {
+  for (const host of mounted.splice(0)) {
+    render(null, host);
+    host.remove();
+  }
+  document.body.innerHTML = "";
+  location.hash = "";
+});
 
 // One dictionary holding every awkward shape at once: a partial-coverage doc
 // (omitted coverage), a container, an entry with no default, an entry with no
@@ -268,15 +293,213 @@ describe("diffParam: the product's spec", () => {
 describe("the page", () => {
   it("opens with the dictionary's rows on screen, without the unset filter being turned on", () => {
     const { input } = dictionaryToInput(doc(AWKWARD), { lang: "en" });
-    document.body.innerHTML = "";
-    location.hash = "#1";
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    render(h(Root, { payload: { metadata: input.metadata, versions: [{ version: "1.0", sheets: input.sheets, columns: input.columns }] } as never, reviewEnabled: false, initialLang: "en", server: false }), host);
+    const host = mountRoot({ metadata: input.metadata, versions: [{ version: "1.0", sheets: input.sheets, columns: input.columns }] });
     const text = host.textContent ?? "";
     for (const key of ["Timeout", "IfModule", "NoDefault", "Ungrouped", "OutsideTabs", "StartServers", "missingok", "Secretive"]) {
       expect(text).toContain(key);
     }
+  });
+});
+
+// The viewer's Compare overlay, which pairs what the CLI's diff pairs and shows what
+// the CLI names.
+// A dictionary lists what the PRODUCT has; nobody has set any of it, so a "not set"
+// mark on every row says nothing — and on a catalog is not even true, since there is
+// no project here to have set them.
+describe("the page does not call a catalog's rows unset", () => {
+  const { input } = dictionaryToInput(doc(AWKWARD), { lang: "en" });
+  const draw = (sheets: unknown, lang: "en" | "ja" = "en"): HTMLElement => {
+    document.body.innerHTML = "";
+    location.hash = "#1";
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    mounted.push(host);
+    render(h(Root, { payload: { metadata: { title: "t" }, versions: [{ version: "1.0", sheets, columns: input.columns }] } as never, reviewEnabled: false, initialLang: lang, server: false }), host);
+    return host;
+  };
+
+  it("puts no origin tag under a key of a sheet whose unset rows are its content", () => {
+    expect(draw(input.sheets).querySelectorAll(".rs-origin-tag").length).toBe(0);
+  });
+
+  it("has no value column: every cell of it would be empty", () => {
+    const host = draw(input.sheets);
+    const heads = [...host.querySelectorAll("th")].map((e) => e.textContent ?? "");
+    expect(host.querySelectorAll("td.rs-col-value").length).toBe(0);
+    expect(heads.length).toBeGreaterThan(0);
+  });
+
+  it("still tags an ordinary sheet's unset row once the filter shows it, where the tag distinguishes something", async () => {
+    const host = draw(
+      [{ name: "app", instances: [], categories: [{ name: "c", params: [{ key: "set-one", value: "x", description: "d" }, { key: "unset-one", value: "", origin: "default", default: "1", description: "d" }] }] }],
+      "ja"
+    );
+    [...host.querySelectorAll("button")].find((b) => /絞り込み/.test(b.textContent ?? ""))!.click();
+    await Promise.resolve();
+    ([...host.querySelectorAll(".rs-menu-check")].find((l) => /未設定の行を表示/.test(l.textContent ?? ""))!.querySelector("input") as HTMLInputElement).click();
+    await Promise.resolve();
+    expect([...host.querySelectorAll(".rs-origin-tag")].map((e) => e.textContent)).toEqual(["未設定"]);
+  });
+});
+
+describe("Compare in the viewer", () => {
+  const V1 = `product: widget\nversion: "1.0"\nparameters:\n  Mode:\n    description: m\n    default: a\n    type: string\n    group: Old group\n    options: [{ value: a }, { value: b }]\n  Gone:\n    description: g\n    default: x\n    group: Old group\n`;
+  const V2 = `product: widget\nversion: "2.0"\nparameters:\n  Mode:\n    description: m\n    default: a\n    type: enum\n    group: New group\n    options: [{ value: a }, { value: c }]\n  Fresh:\n    description: f\n    default: y\n    group: New group\n`;
+  const model = (y: string) => dictionaryToInput(doc(y), { lang: "en" }).input;
+  const [m1, m2] = [model(V1), model(V2)];
+
+  it("pairs a regrouped row by key, reading it in the baseline's group", () => {
+    const d = buildDiffModel(m1.sheets as never, m2.sheets as never, false);
+    const status = (k: string) => d.status.get(rowKey("widget", "Old group", k));
+    expect(status("Mode")).toBe("changed");
+    expect(status("Gone")).toBe("removed");
+    // a key the baseline has no row for has no baseline group: it stays in its own
+    expect(d.status.get(rowKey("widget", "New group", "Fresh"))).toBe("added");
+    // never filed twice: not once under each group
+    expect(d.status.has(rowKey("widget", "New group", "Mode"))).toBe(false);
+  });
+
+  it("leaves a sheet that did not declare it alone: a regrouped row is removed and added", () => {
+    const plain = (m: typeof m1) => m.sheets.map((s) => ({ ...s, compare_by_key: undefined }));
+    const d = buildDiffModel(plain(m1) as never, plain(m2) as never, false);
+    expect(d.status.get(rowKey("widget", "Old group", "Mode"))).toBe("removed");
+    expect(d.status.get(rowKey("widget", "New group", "Mode"))).toBe("added");
+  });
+
+  it("carries a changed type and option list as old -> new reviews", () => {
+    const d = buildDiffModel(m1.sheets as never, m2.sheets as never, false);
+    const changes = d.reviews.filter((r) => r.target.param === "Mode").flatMap((r) => r.changes ?? []);
+    expect(changes.find((c) => c.field === "type")).toMatchObject({ current: "string", suggested: "enum" });
+    expect(changes.find((c) => c.field === "options")).toMatchObject({ current: "a | b", suggested: "a | c" });
+  });
+
+  it("draws the old text struck through and the new beside it, in the column that holds it", async () => {
+    const version = (id: string, m: typeof m1) => ({ version: id, sheets: m.sheets, columns: m.columns });
+    const host = mountRoot({ metadata: { title: "t" }, versions: [version("1.0", m1), version("2.0", m2)] });
+    const bar = host.querySelector(".rs-version-bar") as HTMLElement;
+    [...bar.querySelectorAll("button")].find((b) => /Compare|比較/.test(b.textContent ?? ""))!.click();
+    await Promise.resolve();
+    const row = [...host.querySelectorAll("tbody tr")].find((r) => r.querySelector(".rs-col-key code")?.textContent === "Mode")!;
+    expect(row.querySelector(".rs-strikethrough")?.textContent).toBe("string");
+    expect([...row.querySelectorAll(".rs-suggested")].map((e) => e.textContent)).toContain("enum");
+  });
+
+  // "Compare side by side" is a second reading of the same two versions, with its own
+  // filter over rows. It used to hide every unset row without asking the sheet
+  // whether those rows are its content — a dictionary's all are — and drew nothing.
+  it("side by side, shows the dictionary's rows in a column per version", async () => {
+    const version = (id: string, m: typeof m1) => ({ version: id, sheets: m.sheets, columns: m.columns });
+    const host = mountRoot({ metadata: { title: "t" }, versions: [version("1.0", m1), version("2.0", m2)] });
+    const bar = host.querySelector(".rs-version-bar") as HTMLElement;
+    [...bar.querySelectorAll("button")].find((b) => /Compare|比較/.test(b.textContent ?? ""))!.click();
+    await Promise.resolve();
+    const toggle = [...host.querySelectorAll("label")].find((l) => /side by side|横並び/.test(l.textContent ?? ""))?.querySelector("input") as HTMLInputElement;
+    toggle.click();
+    await Promise.resolve();
+    const keyed = (k: string) =>
+      [...host.querySelectorAll("tr")].filter((r) => r.querySelector("code")?.textContent === k || (r.textContent ?? "").startsWith(k));
+    // Present, and ONCE: Mode moved from "Old group" to "New group", which is one row
+    // with a column per version and not a row under each heading.
+    for (const key of ["Mode", "Gone", "Fresh"]) expect(host.textContent).toContain(key);
+    expect(keyed("Mode").length).toBe(1);
+    expect(host.textContent).not.toContain("New group/Mode");
+  });
+});
+
+describe("dictionarySnapshots: one release is a sheet per product", () => {
+  const dict = (product: string, version: string, params: string): LoadedDictionary => ({
+    path: `${product}@${version}.yml`,
+    doc: doc(`product: ${product}\nversion: "${version}"\nparameters:\n${params}`),
+  });
+  const typed = "  A:\n    description: a\n    default: 1\n    type: integer\n    group: G\n";
+  const scoped = "  B:\n    description: b\n    default: 2\n    scope: runtime\n    group: G\n";
+
+  const snaps = dictionarySnapshots(
+    [dict("keycloak", "1", typed), dict("keycloak-realm", "1", scoped), dict("keycloak", "2", typed), dict("keycloak-realm", "2", scoped)],
+    "en"
+  );
+
+  it("gathers files by version, in the order first given, one sheet per product", () => {
+    expect(snaps.map((s) => s.version)).toEqual(["1", "2"]);
+    expect(snaps[0].input.sheets.map((x) => x.name)).toEqual(["keycloak", "keycloak-realm"]);
+    expect(snaps[0].input.builds).toEqual([
+      { sheet: "keycloak", product: "keycloak", version: "1" },
+      { sheet: "keycloak-realm", product: "keycloak-realm", version: "1" },
+    ]);
+    expect(() => validateInput(snaps[0].input)).not.toThrow();
+  });
+
+  it("gives the document the columns of EVERY product, since columns belong to the document", () => {
+    expect((snaps[0].input.columns ?? []).map((c) => c.field)).toEqual(["type", "scope"]);
+  });
+
+  it("refuses two dictionaries of one product in one version", () => {
+    expect(() => dictionarySnapshots([dict("keycloak", "1", typed), { ...dict("keycloak", "1", scoped), path: "other/keycloak@1.yml" }], "en")).toThrow(
+      /keycloak@1\.yml and other\/keycloak@1\.yml are both keycloak 1/
+    );
+  });
+
+  it("merges nothing it cannot keep apart: duplicate sheet names are an error", () => {
+    const one = dictionaryToInput(doc("product: p\nversion: '1'\nparameters:\n  k:\n    description: d\n    group: G\n"), { lang: "en" }).input;
+    expect(() => mergeDictionaryModels([one, one])).toThrow(/both product "p"/);
+  });
+
+  it("compares release to release, product to product, in the viewer's Compare model", () => {
+    const changed = dictionarySnapshots(
+      [dict("keycloak", "1", typed), dict("keycloak-realm", "1", scoped), dict("keycloak", "2", typed.replace("integer", "string")), dict("keycloak-realm", "2", scoped)],
+      "en"
+    );
+    const d = buildDiffModel(changed[0].input.sheets as never, changed[1].input.sheets as never, false);
+    expect(d.status.get(rowKey("keycloak", "G", "A"))).toBe("changed");
+    expect(d.status.get(rowKey("keycloak-realm", "G", "B"))).toBe("unchanged");
+  });
+});
+
+// The search palette (Cmd/Ctrl+K) addresses a row by the sheet's index in the
+// document and the category path BELOW the sheet. A version comparison laid side by
+// side pivots every sheet into one table, and used to address all of it as sheet 0
+// with the sheet's name in the path — so every jump found nothing.
+describe("side by side: where the search palette lands", () => {
+  const dict = (product: string, version: string, params: string): LoadedDictionary => ({
+    path: `${product}@${version}.yml`,
+    doc: doc(`product: ${product}\nversion: "${version}"\nparameters:\n${params}`),
+  });
+  const row = (key: string, group: string, dflt: string) => `  ${key}:\n    description: d\n    default: ${dflt}\n    group: [${group}, Inner]\n`;
+  // Both products change, so both are in the comparison: the palette's index is the
+  // sheet's place among the sheets the comparison SHOWS (changed-only drops the rest).
+  const snaps = dictionarySnapshots(
+    [dict("first", "1", row("Alpha", "G1", "1")), dict("second", "1", row("Beta", "G2", "1")), dict("first", "2", row("Alpha", "G1", "2")), dict("second", "2", row("Beta", "G2", "2"))],
+    "en"
+  );
+
+  async function sideBySide(): Promise<HTMLElement> {
+    const version = (id: string, i: number) => ({ version: id, sheets: snaps[i].input.sheets, columns: snaps[i].input.columns });
+    const host = mountRoot({ metadata: { title: "t" }, versions: [version("1", 0), version("2", 1)] });
+    [...(host.querySelector(".rs-version-bar") as HTMLElement).querySelectorAll("button")].find((b) => /Compare|比較/.test(b.textContent ?? ""))!.click();
+    await Promise.resolve();
+    ([...host.querySelectorAll("label")].find((l) => /side by side|横並び/.test(l.textContent ?? ""))?.querySelector("input") as HTMLInputElement).click();
+    await Promise.resolve();
+    return host;
+  }
+
+  it("gives a row the id the palette points at: its sheet's real index, the path below the sheet", async () => {
+    await sideBySide();
+    // `second` is the document's SECOND sheet, so index 1 — never 0, and its
+    // category path does not start with the sheet's name.
+    expect(document.getElementById(paramAnchorId(1, "G2/Inner", "Beta"))?.tagName).toBe("TR");
+    expect(document.getElementById(paramAnchorId(0, "G1/Inner", "Alpha"))?.tagName).toBe("TR");
+  });
+
+  it("does not mark the catalog's rows \"unset\" in the columns either", async () => {
+    const host = await sideBySide();
+    expect(host.querySelectorAll(".rs-pivot-table tr").length).toBeGreaterThan(1);
+    expect(host.querySelectorAll(".rs-origin-tag").length).toBe(0);
+  });
+
+  it("gives a category the id the outline points at", async () => {
+    await sideBySide();
+    expect(document.getElementById(navAnchorId(1, "G2"))).not.toBeNull();
+    expect(document.getElementById(navAnchorId(1, "G2/Inner"))).not.toBeNull();
   });
 });
 
@@ -301,6 +524,21 @@ describe("the command line", () => {
     expect(html.size).toBeGreaterThan(0);
   });
 
+  const configOf = (file: string): { review: boolean; prompt: boolean } =>
+    JSON.parse(/<script[^>]*id="sheet-config"[^>]*>([\s\S]*?)<\/script>/.exec(readFileSync(file, "utf-8"))![1]);
+
+  it("generate --dictionary offers no review and no AI prompt: there is no value to propose a change to", () => {
+    const out = join(work, "norev.html");
+    expect(run("generate", "--dictionary", a, "-o", out).exitCode).toBe(0);
+    expect(configOf(out)).toMatchObject({ review: false, prompt: false });
+  });
+
+  it("--allow still decides when it is given", () => {
+    const out = join(work, "allow.html");
+    expect(run("generate", "--dictionary", a, "--allow", "review,prompt", "-o", out).exitCode).toBe(0);
+    expect(configOf(out)).toMatchObject({ review: true, prompt: true });
+  });
+
   // v2 files its settings under a group of another name, as a product does between
   // releases: only a join by key alone still finds Mode on both sides.
   it("diff --dictionary reports an added entry and a changed type", () => {
@@ -311,10 +549,44 @@ describe("the command line", () => {
     expect(out).toMatch(/Mode.*spec: type\/scope\/options changed/);
   });
 
-  it("refuses dictionaries of two products", () => {
-    const r = run("diff", "--dictionary", a, other);
+  // Keycloak is three dictionaries and one install: files of one version are one
+  // release, a sheet per product, and a comparison pairs sheets by product.
+  const gadget2 = v("gadget@2.0.yml", "2.0", "  X:\n    description: x\n    default: 2\n    group: G\n");
+  const gizmo2 = v("gizmo@2.0.yml", "2.0", "  Z:\n    description: z\n    default: 1\n    group: G\n");
+
+  it("diff --dictionary compares several products at once, each against its own", () => {
+    const r = run("diff", "--dictionary", a, other, b, gadget2);
+    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    const out = r.stdout.toString();
+    expect(out).toMatch(/widget > .*Mode.*spec:/);
+    expect(out).toMatch(/gadget > .*X: .*1.*2|~ gadget > .*X/);
+  });
+
+  it("reports a product that has a dictionary in only one version as one fact, not as every row", () => {
+    const r = run("diff", "--dictionary", a, b, gizmo2);
+    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    expect(r.stdout.toString()).toMatch(/gizmo: sheet only in the current input/);
+    expect(r.stdout.toString()).not.toMatch(/> Z/);
+  });
+
+  it("diff --dictionary refuses anything but exactly two versions, naming the ones it found", () => {
+    const r = run("diff", "--dictionary", a, b, v("widget@3.0.yml", "3.0", "  Mode:\n    description: m\n    default: a\n    group: G\n"));
     expect(r.exitCode).not.toBe(0);
-    expect(r.stderr.toString()).toMatch(/ONE product/);
+    expect(r.stderr.toString()).toMatch(/exactly two versions.*got 3: 1\.0, 2\.0, 3\.0/);
+    expect(run("diff", "--dictionary", a, other).exitCode).not.toBe(0);
+  });
+
+  it("says, on stderr, which files it took for one release", () => {
+    const r = run("diff", "--dictionary", a, other, b, gadget2);
+    expect(r.stderr.toString()).toMatch(/version 1\.0: widget \(1\), gadget \(1\)/);
+    expect(r.stderr.toString()).toMatch(/version 2\.0: widget \(2\), gadget \(1\)/);
+  });
+
+  it("generate --dictionary takes several products and several versions into one document", () => {
+    const out = join(work, "family.html");
+    const r = run("generate", "--dictionary", a, other, b, gadget2, "-o", out);
+    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    expect(Bun.file(out).size).toBeGreaterThan(0);
   });
 
   it("refuses -i and --dictionary together, and neither", () => {

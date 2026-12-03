@@ -197,6 +197,7 @@ export type SheetData = {
     group?: string;
     // See types.ts: `"always"` opens side by side with no way back, for a sheet
     // whose whole purpose is the comparison.
+    compare_by_key?: boolean;
     compare_components?: boolean | "always";
     // See types.ts's Sheet.compare_instances.
     compare_instances?: string[][];

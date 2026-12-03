@@ -50,7 +50,7 @@ import { readMarkdownSet, documentPreviews } from "../md-read.js";
 import { buildArtifactIndex } from "../artifact-index.js";
 import { SET_BLOCK_ID, setBlockJson, spliceSetBlock, FOLDER_INPUT_ID, savedAs } from "../set-block.js";
 import { setShowSources, showSources } from "./display-config.js";
-import type { DiffStatus } from "../diff.js";
+import { realignByKey, type DiffStatus } from "../diff.js";
 import { pickLang, type OutOfScope, type Capabilities, type ArtifactPreview, type ColumnDefinition, PRESENCE_VALUE } from "../types.js";
 
 const html = htm.bind(h);
@@ -1660,7 +1660,7 @@ function saveOutlineOpen(open: boolean): void {
 // Parameter table component
 // ============================================================
 
-function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPath, depth, columns, reviews, reviewEnabled, showComments, filterCommented, hideOutOfScope, showDefaults, hiddenInstances, categoryOutOfScope, onOpenReview, artifact, diff, t }: {
+function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPath, depth, columns, reviews, reviewEnabled, showComments, filterCommented, hideOutOfScope, showDefaults, unsetIsContent, hiddenInstances, categoryOutOfScope, onOpenReview, artifact, diff, t }: {
   params: ParamData[];
   sheetName: string;
   // The sheet's declared review axis (see Sheet.instances).
@@ -1675,6 +1675,9 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
   filterCommented: boolean;
   hideOutOfScope: boolean;
   showDefaults: boolean;
+  // The sheet says its unset rows ARE its content (Sheet.unset_is_content): no row
+  // is marked "not set", because none is set.
+  unsetIsContent?: boolean;
   // Environments the reader has switched off. Empty = show them all.
   hiddenInstances: Set<string>;
   // The nearest enclosing category's effective out-of-scope (already resolved
@@ -2133,15 +2136,28 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
       key: `col:${col.field}`, label: col.header, lineKind: "attr", colClass: col.className ?? "", colStyle: col.width ? `width:${col.width}` : "",
       cell: (param) => {
         const val = resolveColumnValue(param, col.field);
+        // In a comparison, a column the product's own description lives in shows
+        // what it was and what it became, drawn as a changed description is. The
+        // old text arrives as the cell's own value and the new one in a diff
+        // review, so a column nobody compared is left exactly as it was.
+        const moved = reviews
+          .find((r) => r.id.startsWith("diff:") && r.target.sheet === baseTarget(param).sheet && r.target.category === baseTarget(param).category && r.target.param === param.key && r.target.instance === undefined && r.changes?.some((c) => c.field === col.field))
+          ?.changes?.find((c) => c.field === col.field);
+        if (moved !== undefined) {
+          return { kind: "plain", content: html`<span><span class="rs-strikethrough">${val}</span> <span class="rs-suggested">${moved.suggested || "∅"}</span></span>` as VNode, className: col.className ?? "", style: col.align ? `text-align:${col.align}` : "" };
+        }
         return { kind: "plain", content: renderColumnValue(col, val), className: `${col.className ?? ""} ${col.render === "status" ? `rs-status-${val}` : ""}`, style: col.align ? `text-align:${col.align}` : "" };
       },
     });
   });
 
   // Normal columns:  key, description, default, values, remarks, custom.
-  const normalLines = [...leadingLines, ...valueLines, ...trailingLines];
+  // A sheet whose rows are all unset has an empty value column and nothing
+  // to put in it; the default column beside it says everything there is.
+  const ownValueLines = unsetIsContent === true && !hasInstances ? [] : valueLines;
+  const normalLines = [...leadingLines, ...ownValueLines, ...trailingLines];
   // Transposed rows: attributes grouped first, then instances.
-  const transposedLines = [...leadingLines, ...trailingLines, ...valueLines];
+  const transposedLines = [...leadingLines, ...trailingLines, ...ownValueLines];
 
   const renderCell = (spec: CellSpec, cellKey: string) =>
     spec.kind === "review"
@@ -2373,7 +2389,10 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
     // Nearest-wins: a param-level out_of_scope overrides the category's;
     // otherwise the enclosing (possibly out-of-scope) category's applies.
     const oos = rowOutOfScope(param);
-    const tag = originTag(param, t);
+    // A sheet whose unset rows ARE its content has no set rows to tell them
+    // from: "not set" on every row distinguishes nothing, and on a dictionary it
+    // is not even true — there is no project here that could have set them.
+    const tag = unsetIsContent ? null : originTag(param, t);
     // The product's own name for this setting, when it has one. Shown as the
     // row's heading with the KEY demoted to a sub-line, because those are two
     // different jobs: the label is what a reviewer recognises (Keycloak's
@@ -2507,7 +2526,10 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
                 ? ""
                 : underKeyCols.map((col) => resolveColumnValue(param, col.field)).filter((v) => v.length > 0).join(" · ");
               const oos = rowOutOfScope(param);
-              const tag = originTag(param, t);
+              // A sheet whose unset rows ARE its content has no set rows to tell them
+    // from: "not set" on every row distinguishes nothing, and on a dictionary it
+    // is not even true — there is no project here that could have set them.
+    const tag = unsetIsContent ? null : originTag(param, t);
               return html`
                 <th key=${param.key} class=${`rs-col-key ${oos ? "rs-row-excluded" : ""} ${paramHasReview(param) ? "rs-has-review" : ""}`}>
                   <code>${param.key}</code>
@@ -2656,7 +2678,7 @@ function categoryDefaultSummary(category: CategoryData): { count: number; allDef
   return { count, allDefault, noted };
 }
 
-function CategorySection({ category, sheetName, sheetInstances, sheetIndex, sheetFilePath, parentPath, depth, columns, reviews, reviewEnabled, showComments, filterCommented, hideOutOfScope, showDefaults, hiddenInstances, headingExtra, inheritedOutOfScope, onOpenReview, artifact, diff, t }: {
+function CategorySection({ category, sheetName, sheetInstances, sheetIndex, sheetFilePath, parentPath, depth, columns, reviews, reviewEnabled, showComments, filterCommented, hideOutOfScope, showDefaults, unsetIsContent, hiddenInstances, headingExtra, inheritedOutOfScope, onOpenReview, artifact, diff, t }: {
   category: CategoryData;
   sheetName: string;
   sheetInstances?: string[];
@@ -2671,6 +2693,9 @@ function CategorySection({ category, sheetName, sheetInstances, sheetIndex, shee
   filterCommented: boolean;
   hideOutOfScope: boolean;
   showDefaults: boolean;
+  // The sheet says its unset rows ARE its content (Sheet.unset_is_content): no row
+  // is marked "not set", because none is set.
+  unsetIsContent?: boolean;
   hiddenInstances: Set<string>;
   // Rendered at the right-hand end of THIS category's heading (the side-by-side
   // switch, on a component). Only ever passed to the outermost level.
@@ -2765,7 +2790,7 @@ function CategorySection({ category, sheetName, sheetInstances, sheetIndex, shee
         <${ParamTable} params=${category.params} sheetName=${sheetName} sheetInstances=${sheetInstances} sheetIndex=${sheetIndex} categoryPath=${categoryPath} hiddenInstances=${hiddenInstances}
                        depth=${depth}
                        columns=${columns} reviews=${reviews} reviewEnabled=${reviewEnabled}
-                       showComments=${showComments} filterCommented=${filterCommented} hideOutOfScope=${hideOutOfScope} showDefaults=${showDefaults}
+                       showComments=${showComments} filterCommented=${filterCommented} hideOutOfScope=${hideOutOfScope} showDefaults=${showDefaults} unsetIsContent=${unsetIsContent}
                        categoryOutOfScope=${effOutOfScope}
                        onOpenReview=${onOpenReview} artifact=${artifact} diff=${diff} t=${t} />
       `}
@@ -2774,7 +2799,7 @@ function CategorySection({ category, sheetName, sheetInstances, sheetIndex, shee
         <${CategorySection} key=${sub.name} category=${sub} sheetName=${sheetName} sheetInstances=${sheetInstances} sheetIndex=${sheetIndex} hiddenInstances=${hiddenInstances}
                             sheetFilePath=${sheetFilePath} parentPath=${categoryPath} depth=${depth + 1}
                             columns=${columns} reviews=${reviews} reviewEnabled=${reviewEnabled}
-                            showComments=${showComments} filterCommented=${filterCommented} hideOutOfScope=${hideOutOfScope} showDefaults=${showDefaults}
+                            showComments=${showComments} filterCommented=${filterCommented} hideOutOfScope=${hideOutOfScope} showDefaults=${showDefaults} unsetIsContent=${unsetIsContent}
                             inheritedOutOfScope=${effOutOfScope}
                             onOpenReview=${onOpenReview} artifact=${artifact} diff=${diff}
                             t=${t} />
@@ -3291,6 +3316,16 @@ type PivotRow = {
   // have in common and therefore what the rows are grouped by.
   path: string[];
   byComponent: Map<string, ParamData>;
+  // The sheet this row is on says its unset rows ARE its content, so the filter
+  // that hides unset rows must not apply to it (see SheetData's unset_is_content).
+  unsetIsContent?: boolean;
+  // Where this row is in the DOCUMENT, for a version comparison, which pivots every
+  // sheet into one table: the sheet and the category path WITHOUT the sheet's name
+  // on it. The search palette and the outline address a row by exactly those two
+  // (paramAnchorId over a real sheet index), and `path` above carries the sheet
+  // name as its first segment, so it cannot be the address.
+  sheet?: string;
+  categoryPath?: string[];
 };
 
 
@@ -3347,6 +3382,15 @@ function pivotVersions(
   toLabel: string
 ): { components: CategoryData[]; rows: PivotRow[] } {
   const rows = new Map<string, PivotRow>();
+  // A sheet that declares its rows the same from one version to the next is read
+  // in the baseline's organisation, as the stacked comparison reads it: a row that
+  // moved group is ONE row with a column per version, not a row that vanished
+  // from one heading and appeared under another.
+  const baseline = new Map(fromSheets.map((s) => [s.name, s]));
+  const aligned = toSheets.map((s) => {
+    const was = baseline.get(s.name);
+    return was !== undefined && s.compare_by_key === true ? { ...s, categories: realignByKey(was, s, s.name, []) } : s;
+  });
   const side = (sheets: SheetData["sheets"], label: string): void => {
     for (const sheet of sheets) {
       const walk = (cats: CategoryData[] | undefined, path: string[]): void => {
@@ -3354,7 +3398,7 @@ function pivotVersions(
           const here = [...path, c.name];
           for (const p of c.params ?? []) {
             const id = `${sheet.name}::${here.join("/")}::${p.key}`;
-            const row = rows.get(id) ?? { key: p.key, path: [sheet.name, ...here], byComponent: new Map() };
+            const row = rows.get(id) ?? { key: p.key, path: [sheet.name, ...here], byComponent: new Map(), ...(sheet.unset_is_content === true ? { unsetIsContent: true } : {}), sheet: sheet.name, categoryPath: here };
             row.byComponent.set(label, p);
             rows.set(id, row);
           }
@@ -3367,7 +3411,7 @@ function pivotVersions(
   // `from` first so a row present only in the baseline still appears, in the
   // order the baseline had it — a removed setting is a finding, not an absence.
   side(fromSheets, fromLabel);
-  side(toSheets, toLabel);
+  side(aligned, toLabel);
   return {
     components: [{ name: fromLabel, params: [], categories: [] }, { name: toLabel, params: [], categories: [] }],
     rows: [...rows.values()],
@@ -3438,13 +3482,17 @@ function pivotTree(rows: PivotRow[]): PivotNode {
   return root;
 }
 
-function PivotView({ sheet, pivot, sheetIndex, hiddenInstances, showDefaults, reviews, reviewEnabled, onOpenReview, onLeave, t }: {
+function PivotView({ sheet, pivot, sheetIndex, sheetIndexOf, hiddenInstances, showDefaults, reviews, reviewEnabled, onOpenReview, onLeave, t }: {
   sheet: SheetData["sheets"][number];
   // Supplied when the columns are not this sheet.s components — a version
   // comparison pivots a whole document, so its columns and rows are built
   // elsewhere (pivotVersions) and handed in ready.
   pivot?: { components: CategoryData[]; rows: PivotRow[] };
   sheetIndex: number;
+  // Only for that case: which sheet of the document a row belongs to, so its
+  // anchors are the ones the search palette points at — otherwise every row and
+  // heading here is addressed as sheet 0, and a jump finds nothing.
+  sheetIndexOf?: (name: string) => number;
   onLeave?: () => void;
   hiddenInstances: Set<string>;
   showDefaults: boolean;
@@ -3457,7 +3505,7 @@ function PivotView({ sheet, pivot, sheetIndex, hiddenInstances, showDefaults, re
   // The heading's own text, and the path its anchor is keyed by — the outline
   // has to name the same string to point at it.
   const subjects = components.map((c) => c.display ?? c.name).join(" / ");
-  const shownRows = rows.filter((r) => showDefaults || [...r.byComponent.values()].some((p) => effectiveOrigin(p) !== "default"));
+  const shownRows = rows.filter((r) => showDefaults || r.unsetIsContent === true || [...r.byComponent.values()].some((p) => effectiveOrigin(p) !== "default"));
   const tree = pivotTree(shownRows);
 
   // What one cell shows.
@@ -3543,7 +3591,7 @@ function PivotView({ sheet, pivot, sheetIndex, hiddenInstances, showDefaults, re
             const defaultsDiffer = present.length === components.length && defaults.size > 1;
             const agree = present.length === components.length && texts.size === 1 && !defaultsDiffer;
             return html`
-              <tr key=${row.key} class=${`rs-param-row ${agree ? "" : "rs-pivot-differs"}`}>
+              <tr key=${row.key} id=${rowAnchor(row)} class=${`rs-param-row ${agree ? "" : "rs-pivot-differs"}`}>
                 <td class="rs-col-key"><code>${row.key}</code></td>
                 ${components.map((c) => {
                   const p = row.byComponent.get(c.name);
@@ -3555,7 +3603,7 @@ function PivotView({ sheet, pivot, sheetIndex, hiddenInstances, showDefaults, re
                   }
                   const { text, sub } = cellValue(p, stacked);
                   const dflt = defaultLine(p, defaultsDiffer);
-                  const tag = originTag(p, t);
+                  const tag = row.unsetIsContent === true ? null : originTag(p, t);
                   return html`<${ReviewableCell} key=${c.name}
                     value=${text}
                     target=${{ sheet: sheet.name, category: [c.name, ...row.path].join("/"), param: row.key }}
@@ -3576,11 +3624,20 @@ function PivotView({ sheet, pivot, sheetIndex, hiddenInstances, showDefaults, re
     <//>
   `;
 
+  const rowAnchor = (row: PivotRow): string | undefined => {
+    const owner = row.sheet !== undefined && sheetIndexOf !== undefined ? sheetIndexOf(row.sheet) : -1;
+    return owner >= 0 && row.categoryPath !== undefined ? paramAnchorId(owner, row.categoryPath.join("/"), row.key) : undefined;
+  };
+
   const renderNode = (node: PivotNode, depth: number): VNode => {
     const HeadingTag = depth <= 1 ? "h3" : depth === 2 ? "h4" : "h5";
     const path = node.path.join("/");
+    // A version comparison names each sheet as the first segment of the path; the
+    // document addresses a category by the sheet's INDEX and the path below it.
+    const owner = sheetIndexOf !== undefined && node.path.length > 1 ? sheetIndexOf(node.path[0]) : -1;
+    const anchor = owner >= 0 ? navAnchorId(owner, node.path.slice(1).join("/")) : navAnchorId(sheetIndex, path);
     return html`
-      <div class=${`rs-category rs-depth-${depth}`} id=${navAnchorId(sheetIndex, path)} style=${`--rs-depth:${depth}`} key=${path}>
+      <div class=${`rs-category rs-depth-${depth}`} id=${anchor} style=${`--rs-depth:${depth}`} key=${path}>
         <div class="rs-category-header">
           <${HeadingTag}><span class="rs-cat-label">${node.name}</span></${HeadingTag}>
         </div>
@@ -5241,6 +5298,7 @@ function App({ data: baseData, artifacts, reviewEnabled, promptEnabled = true, l
           <section class="rs-sheet">
             <div class="rs-sheet-header"><h1>${versionPivot.components.map((c) => c.name).join("  ↔  ")}</h1></div>
             <${PivotView} sheet=${{ name: "", categories: [] }} pivot=${versionPivot} sheetIndex=${0}
+                          sheetIndexOf=${(name: string) => data.sheets.findIndex((s) => s.name === name)}
                           hiddenInstances=${hiddenInstances} showDefaults=${showDefaults}
                           reviews=${[]} reviewEnabled=${false}
                           onOpenReview=${() => {}} t=${t} />
@@ -5350,7 +5408,7 @@ function App({ data: baseData, artifacts, reviewEnabled, promptEnabled = true, l
                                     sheetFilePath=${sheet.file_path} parentPath="" depth=${1}
                                     columns=${data.columns} reviews=${reviews} reviewEnabled=${effReviewEnabled}
                                     showComments=${showComments} filterCommented=${filterCommented} hideOutOfScope=${hideOutOfScope}
-                                    showDefaults=${showDefaults || sheet.unset_is_content === true}
+                                    showDefaults=${showDefaults || sheet.unset_is_content === true} unsetIsContent=${sheet.unset_is_content === true}
                                     onOpenReview=${openReview} artifact=${artifactAccess} diff=${diff}
                                     t=${t} />
               `)}

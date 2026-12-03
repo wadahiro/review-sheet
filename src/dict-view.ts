@@ -21,6 +21,7 @@
 // Pure over its inputs: the file system arrives as `readFile`.
 
 import type { Binding } from "./bind.js";
+import { optionsText } from "./diff.js";
 import { enrich } from "./enrich.js";
 import {
   findDictionary,
@@ -29,7 +30,6 @@ import {
 } from "./providers/dictionary.js";
 import "./providers/index.js";
 import {
-  pickLang,
   type Category,
   type ColumnDefinition,
   type LangText,
@@ -150,16 +150,6 @@ function toCategories(nodes: Map<string, Node>): Category[] {
   }));
 }
 
-const optionsText = (p: Parameter, lang: "ja" | "en"): string | undefined => {
-  if (p.options === undefined || p.options.length === 0) return undefined;
-  return p.options
-    .map((o) => {
-      const label = pickLang(o.label, lang);
-      return label !== undefined && label !== "" && label !== o.value ? `${o.value} (${label})` : o.value;
-    })
-    .join(" | ");
-};
-
 const COLUMNS: { field: string; en: string; ja: string }[] = [
   { field: "type", en: "Type", ja: "型" },
   { field: "scope", en: "Scope", ja: "適用範囲" },
@@ -221,6 +211,9 @@ export function dictionaryToInput(
     // filter, and here it is the whole content. Same declaration `--keep-unset`
     // makes (Sheet.unset_is_content).
     unset_is_content: true,
+    // …and a product regroups its settings between releases, so two versions of
+    // it are compared by key (see Sheet.compare_by_key).
+    compare_by_key: true,
     categories: toCategories(roots),
   };
   const input: ParameterSheetInput = {
@@ -245,7 +238,7 @@ export function dictionaryToInput(
       for (const p of c.params ?? []) {
         const param = p as Parameter;
         const extra: Record<string, string> = { ...(param.extra ?? {}) };
-        const text = optionsText(param, opts.lang);
+        const text = optionsText(param.options, opts.lang);
         if (text !== undefined) extra.options = text;
         if (param.secret === true) extra.secret = "secret";
         if (Object.keys(extra).length > 0) param.extra = extra;
@@ -296,4 +289,75 @@ export function formatDictionaryReport(r: DictionaryViewReport): string {
     line("no group", r.ungrouped) +
     line("no description", r.noDescription)
   );
+}
+
+// ---- Several products, one document ---------------------------------------------
+//
+// A product is often several dictionaries (Keycloak's server options, realms and
+// clients are three files and one install), and what a reader wants is to see
+// them together and to compare a RELEASE of them against another. So files are
+// gathered into SNAPSHOTS by their version: every file carrying one version is
+// one release of the family, one sheet per product, and snapshots are what
+// version comparison pairs up — sheet to sheet by product.
+//
+// "Same version string" is the whole rule, and it is a stated inference rather
+// than a fact the dictionaries carry: nothing says keycloak@26.7.3 and
+// keycloak-realm@26.7.3 are one release, only that they are numbered alike. The
+// CLI prints the grouping it made, so a mistaken one is visible, not silent.
+
+export type DictionarySnapshot = {
+  version: string;
+  input: ParameterSheetInput;
+  files: string[];
+  reports: DictionaryViewReport[];
+};
+
+// One model out of several dictionaries of ONE release. Sheets and builds are
+// concatenated; `columns` belong to the document and not to a sheet, so they are
+// the union, in the order the catalog always lists them.
+export function mergeDictionaryModels(models: ParameterSheetInput[], title?: string): ParameterSheetInput {
+  const names = models.flatMap((m) => m.sheets.map((s) => s.name));
+  const dup = names.find((n, i) => names.indexOf(n) !== i);
+  if (dup !== undefined) throw new Error(`two dictionaries of one version are both product "${dup}"`);
+  const fields = new Set(models.flatMap((m) => (m.columns ?? []).map((c) => c.field)));
+  const columns = COLUMNS.filter((c) => fields.has(c.field)).map(
+    (c) => models.flatMap((m) => m.columns ?? []).find((d) => d.field === c.field)!
+  );
+  return {
+    metadata: { title: title ?? names.join(" + "), version: models[0].metadata?.version },
+    builds: models.flatMap((m) => m.builds ?? []),
+    sheets: models.flatMap((m) => m.sheets),
+    ...(columns.length > 0 ? { columns } : {}),
+  };
+}
+
+export function dictionarySnapshots(loaded: LoadedDictionary[], lang: "ja" | "en"): DictionarySnapshot[] {
+  const byVersion = new Map<string, LoadedDictionary[]>();
+  for (const l of loaded) byVersion.set(l.doc.version, [...(byVersion.get(l.doc.version) ?? []), l]);
+  return [...byVersion.entries()].map(([version, group]) => {
+    const seen = new Map<string, string>();
+    for (const l of group) {
+      const first = seen.get(l.doc.product);
+      if (first !== undefined) {
+        throw new Error(`${first} and ${l.path} are both ${l.doc.product} ${version} — one release has one dictionary per product`);
+      }
+      seen.set(l.doc.product, l.path);
+    }
+    const built = group.map((l) => dictionaryToInput(l.doc, { lang, overlay: l.overlay }));
+    return {
+      version,
+      input: mergeDictionaryModels(built.map((b) => b.input)),
+      files: group.map((l) => l.path),
+      reports: built.map((b) => b.report),
+    };
+  });
+}
+
+// What the grouping decided, said in one place: which files became which
+// release. A mistaken inference (two files that merely share a number) is
+// caught by reading this, which is why it is always printed.
+export function formatSnapshots(snaps: DictionarySnapshot[]): string {
+  return snaps
+    .map((s) => `version ${s.version}: ${s.reports.map((r) => `${r.product} (${r.rows})`).join(", ")}`)
+    .join("\n");
 }

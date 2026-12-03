@@ -15,7 +15,7 @@ import { carriedDocuments, addressOf, type CarriedDocument, containedPath } from
 import { zipOf } from "./zip.js";
 import { SET_DIR } from "./set-block.js";
 import type { ParamData } from "./prompt.js";
-import { loadDictionaryFile, dictionaryToInput, formatDictionaryReport } from "./dict-view.js";
+import { loadDictionaryFile, dictionarySnapshots, formatDictionaryReport, formatSnapshots, type DictionarySnapshot } from "./dict-view.js";
 import { validateInput, validateReview, validateResults, validateObservation, validateVersionedInput, isVersionedInput } from "./validate.js";
 import { checkResults, formatResultsCheck, resultsCheckFails, mergeResults, type TestResults } from "./testresults.js";
 import { renderTestDoc, renderExcluded, coveringTestText, injectBlocks, unitDocuments } from "./testdoc.js";
@@ -682,27 +682,17 @@ const readTextOrNull = (path: string): string | null => {
   }
 };
 
-// Dictionary files as models, one per file, in the order given. The report goes to
-// stderr every time: what the page cannot show about a dictionary (how many
-// entries have no description, which sit outside the product's tabs) is exactly
-// what a person deciding whether to trust it needs, and a count nobody sees is no
-// check.
-function dictionaryModels(paths: string[], lang: "ja" | "en"): { file: string; input: ParameterSheetInput }[] {
-  const products = new Set<string>();
-  const out = paths.map((file) => {
-    const loaded = loadDictionaryFile(file, readTextOrNull);
-    products.add(loaded.doc.product);
-    const { input, report } = dictionaryToInput(loaded.doc, { lang, overlay: loaded.overlay });
-    console.error(formatDictionaryReport(report));
-    return { file, input };
-  });
-  // Versions of ONE product are what pair up (the sheet is named by product).
-  // Two products would be two unrelated sheets, and a comparison of them reads
-  // as everything removed and everything added.
-  if (products.size > 1) {
-    throw new Error(`--dictionary takes versions of ONE product, got: ${[...products].join(", ")}`);
-  }
-  return out;
+// Dictionary files as releases: files of one version become one document, a sheet
+// per product (see dict-view.ts's dictionarySnapshots). The report of every file
+// and the grouping the version rule made go to stderr every time: what the page
+// cannot show about a dictionary (how many entries have no description, which sit
+// outside the product's tabs) is what a person deciding whether to trust it
+// needs, and a grouping inferred from version strings is only safe if it is read.
+function dictionaryReleases(paths: string[], lang: "ja" | "en"): DictionarySnapshot[] {
+  const snaps = dictionarySnapshots(paths.map((p) => loadDictionaryFile(p, readTextOrNull)), lang);
+  for (const s of snaps) for (const r of s.reports) console.error(formatDictionaryReport(r));
+  console.error(formatSnapshots(snaps));
+  return snaps;
 }
 
 program
@@ -711,7 +701,7 @@ program
   .option("-i, --input <file...>", "Input JSON file(s); pass several snapshots to build a version history")
   .option(
     "--dictionary <file...>",
-    "Make the document out of product dictionaries (<product>@<version>.yml) instead of a model: every entry a row, grouped as the dictionary groups it, the overlay beside it applied. Several files of ONE product become versions, in the order given, to compare in the viewer. Instead of -i"
+    "Make the document out of product dictionaries (<product>@<version>.yml) instead of a model: every entry a row, grouped as the dictionary groups it, the overlay beside it applied. Files of one version are one release, a sheet per product (Keycloak is three dictionaries); several versions become the releases of the document, in the order first given, to compare in the viewer. Instead of -i"
   )
   .option("-o, --output <file>", "Output file — or, with --format md, the DIRECTORY the set is written to (default: stdout)")
   .option("--format <kind>", "html (default) | md — markdown is the same model as a set of files, one per sheet, with the chapter tree as directories", "html")
@@ -762,15 +752,15 @@ program
       const files = opts.input ?? [];
       let input: ParameterSheetInput | VersionedSheetInput;
       if (opts.dictionary !== undefined) {
-        const models = dictionaryModels(opts.dictionary, opts.lang === "en" ? "en" : "ja");
-        if (models.length === 1) input = validateInput(models[0].input);
+        const releases = dictionaryReleases(opts.dictionary, opts.lang === "en" ? "en" : "ja");
+        if (releases.length === 1) input = validateInput(releases[0].input);
         else {
           // No dates: a dictionary has none, and a made-up one would order the
-          // versions by a claim nobody made. They stay in the order given.
-          const versions = assembleVersions(models.map((m) => ({ file: m.file, input: validateInput(m.input) })));
+          // releases by a claim nobody made. They stay in the order given.
+          const versions = assembleVersions(releases.map((r) => ({ file: r.files[0], input: validateInput(r.input) })));
           input = validateVersionedInput({
             ...versions,
-            metadata: { ...versions.metadata, title: opts.title ?? models[0].input.sheets[0].name },
+            metadata: { ...versions.metadata, title: opts.title ?? releases[0].input.metadata?.title },
           });
         }
       } else if (files.length === 1) {
@@ -979,13 +969,13 @@ program
         title: opts.title,
         // --allow, when given, states the whole permission set; otherwise the
         // older --no-review still decides, with editing off.
-        review: caps ? caps.has("review") : readable,
+        review: caps ? caps.has("review") : readable && opts.dictionary === undefined,
         // Naming the set means naming ALL of it: a document handed to someone
         // else should not carry an affordance nobody asked to include.
         // Without --allow, the older behaviour stands and the prompt is there —
         // but never in a document that produces nothing to put in one, where
         // claiming the capability would describe a button that cannot exist.
-        prompt: (caps ? caps.has("prompt") : readable) && (caps ? caps.has("review") : readable),
+        prompt: (caps ? caps.has("prompt") : readable && opts.dictionary === undefined) && (caps ? caps.has("review") : readable && opts.dictionary === undefined),
         // Not a capability — nobody is permitted or forbidden anything by it —
         // so a flag of its own rather than a name in --allow.
         sources: opts.sources,
@@ -2526,7 +2516,7 @@ program
   .option("-i, --input <file...>", "Two input JSON files: the baseline, then the current one")
   .option(
     "--dictionary <file...>",
-    "Two dictionaries of ONE product (<product>@<version>.yml), the baseline then the current one, instead of -i: which entries were added or removed, and which changed in default, type, scope, options or wording. Rows are joined by key alone (--cross-category is on), since a product regroups its settings between versions"
+    "Dictionaries (<product>@<version>.yml) of exactly TWO versions, instead of -i: the baseline's files first, then the current one's — a product may be several files (Keycloak's server, realm and client dictionaries), gathered by version and compared product to product. Which entries were added or removed, and which changed in default, type, scope, options or wording. Rows are joined by key alone, since a product regroups its settings between versions; a product present in only one version is reported as one fact"
   )
   .option("--changed-only", "Print only the differing rows (default)", true)
   .option("--all", "Print unchanged rows too")
@@ -2555,17 +2545,28 @@ program
       if ((opts.input === undefined) === (opts.dictionary === undefined)) {
         throw new Error("diff needs exactly one of -i <two models> or --dictionary <two files>.");
       }
-      const given = opts.input ?? opts.dictionary!;
-      if (given.length !== 2) {
-        throw new Error(`diff needs exactly two ${opts.input ? "-i" : "--dictionary"} files: the baseline and the current one.`);
+      if (opts.input !== undefined && opts.input.length !== 2) {
+        throw new Error("diff needs exactly two -i files: the baseline and the current one.");
+      }
+      // Dictionaries are gathered into releases by version, so the two sides may
+      // each be several files (one per product); what must be two is the number of
+      // RELEASES.
+      const releases = opts.dictionary !== undefined ? dictionaryReleases(opts.dictionary, "en") : undefined;
+      if (releases !== undefined && releases.length !== 2) {
+        throw new Error(
+          `diff --dictionary needs files of exactly two versions (the baseline's, then the current one's); ` +
+            `got ${releases.length}: ${releases.map((r) => r.version).join(", ")}`
+        );
       }
       const [from, to] =
-        opts.dictionary !== undefined
-          ? dictionaryModels(opts.dictionary, "en").map((m) => validateInput(m.input))
-          : given.map((f) => validateInput(JSON.parse(readFileSync(f, "utf-8"))));
+        releases !== undefined
+          ? releases.map((r) => validateInput(r.input))
+          : opts.input!.map((f) => validateInput(JSON.parse(readFileSync(f, "utf-8"))));
       const excludeDefaultOrigin = Boolean(opts.equivalence || opts.excludeDefaultOrigin);
-      const sheetPresence = Boolean(opts.equivalence || opts.sheetPresence);
-      const crossCategory = Boolean(opts.equivalence || opts.crossCategory || opts.dictionary !== undefined);
+      // A product with a dictionary in one release and none in the other is one fact
+      // about that product, not a thousand removed or added rows.
+      const sheetPresence = Boolean(opts.equivalence || opts.sheetPresence || opts.dictionary !== undefined);
+      const crossCategory = Boolean(opts.equivalence || opts.crossCategory);
       const result: DiffResult = diffSheets(from.sheets, to.sheets, { excludeDefaultOrigin, sheetPresence, crossCategory });
 
       // In text mode "no differences" is an empty stdout, which a CI job cannot
