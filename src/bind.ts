@@ -506,10 +506,12 @@ export function loadBindSources(
   readFile: (path: string) => string | null,
   // The recipe's own dictKeySteps, applied to whichever bindings declared none
   // — see makeBindSource.
-  defaultSteps?: readonly KeyTransformStep[]
+  defaultSteps?: readonly KeyTransformStep[],
+  // Lets metadata dirs be searched below their top level (see findDictionary).
+  listDir?: (path: string) => string[] | null
 ): BindSource[] {
   return dictionaries.map((binding) => {
-    const found = findDictionary(binding.product, binding.version, [...metadataDirs], readFile);
+    const found = findDictionary(binding.product, binding.version, [...metadataDirs], readFile, listDir);
     const doc = found && resolveVariantDefaults(found, binding.variant, `bind: ${binding.product}@${binding.version}`);
     if (!doc) {
       throw new Error(

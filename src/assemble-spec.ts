@@ -233,6 +233,7 @@ export function assembleFromSpecWithReport(
 
   const assembled = assembleSheetsWithReport(inputs, {
     readFile: opts.readFile,
+    listDir: opts.listDir,
     projectPath: spec.enrich?.project,
     metadataDirs: spec.enrich?.metadata_dirs,
     argumentSpecs: spec.enrich?.argument_specs,

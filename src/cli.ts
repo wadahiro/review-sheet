@@ -1847,6 +1847,14 @@ async function runFileImport(opts: {
   const writeFile = (path: string, content: string): void => {
     writeFileSync(path, content, "utf-8");
   };
+  // null for a missing path AND a non-directory, as RecipeIO.listDir asks.
+  const listDir = (path: string): string[] | null => {
+    try {
+      return readdirSync(path);
+    } catch {
+      return null;
+    }
+  };
 
   // --id-fields/--annotation-marker are passed explicitly to
   // buildInputWithReport() below, via ExtractOptions (see parser.ts) — the
@@ -1913,6 +1921,7 @@ async function runFileImport(opts: {
       const nativeLang = opts.nativeLang === "ja" ? "ja" : "en";
       const { input: enriched, report } = enrich(input, {
         readFile,
+        listDir,
         lang,
         nativeLang,
         strict: opts.strictMetadata,

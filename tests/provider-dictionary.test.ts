@@ -569,3 +569,80 @@ parameters:
     ).toThrow(/composite/);
   });
 });
+
+// A shared dictionary repository arranges its files as it likes; the loader
+// finds them by NAME below each metadata dir.
+describe("findDictionary: subdirectories of a metadata dir", () => {
+  const dict = (product: string, mark: string): string =>
+    `product: ${product}\nversion: "1"\nparameters:\n  k:\n    description: ${mark}\n`;
+  const overlay = (product: string, lang: "en" | "ja", mark: string): string =>
+    `product: ${product}\nversion: "1"\nparameters:\n  k:\n    description:\n      ${lang}: ${mark}\n`;
+
+  // A fake tree: a path is a directory when some file lives beneath it.
+  function tree(files: Record<string, string>) {
+    const readFile = (p: string): string | null => files[p] ?? null;
+    const listDir = (p: string): string[] | null => {
+      const prefix = p + "/";
+      const names = new Set<string>();
+      for (const f of Object.keys(files)) if (f.startsWith(prefix)) names.add(f.slice(prefix.length).split("/")[0]);
+      return names.size === 0 ? null : [...names];
+    };
+    return { readFile, listDir };
+  }
+
+  it("finds a dictionary at any depth, whatever the directories are called", () => {
+    const { readFile, listDir } = tree({ "d/a/b/c/widget@1.yml": dict("widget", "deep") });
+    expect(findDictionary("widget", "1", ["d"], readFile, listDir)?.parameters.k.description).toBe("deep");
+  });
+
+  it("without listDir only the top level is opened, as before", () => {
+    const { readFile } = tree({ "d/sub/widget@1.yml": dict("widget", "x") });
+    expect(findDictionary("widget", "1", ["d"], readFile)).toBeUndefined();
+  });
+
+  it("two copies under one dir are an error naming both paths", () => {
+    const { readFile, listDir } = tree({
+      "d/a/widget@1.yml": dict("widget", "one"),
+      "d/b/widget@1.yml": dict("widget", "two"),
+    });
+    expect(() => findDictionary("widget", "1", ["d"], readFile, listDir)).toThrow(/d\/a\/widget@1\.yml, d\/b\/widget@1\.yml/);
+  });
+
+  it("a top-level copy and a nested one under the same dir are also ambiguous", () => {
+    const { readFile, listDir } = tree({
+      "d/widget@1.yml": dict("widget", "one"),
+      "d/a/widget@1.yml": dict("widget", "two"),
+    });
+    expect(() => findDictionary("widget", "1", ["d"], readFile, listDir)).toThrow(/2 copies/);
+  });
+
+  it("between dirs the earlier one still wins, nested or not", () => {
+    const { readFile, listDir } = tree({
+      "shared/x/widget@1.yml": dict("widget", "shared"),
+      "local/widget@1.yml": dict("widget", "local"),
+    });
+    expect(findDictionary("widget", "1", ["shared", "local"], readFile, listDir)?.parameters.k.description).toBe("shared");
+    expect(findDictionary("widget", "1", ["local", "shared"], readFile, listDir)?.parameters.k.description).toBe("local");
+  });
+
+  it("gathers every overlay, from every dir and several under one", () => {
+    const { readFile, listDir } = tree({
+      "d/widget@1.yml": dict("widget", "base").replace("description: base", "description: base"),
+      "d/a/widget@1.overlay.yml": overlay("widget", "ja", "日本語"),
+      "d/b/widget@1.overlay.yml": overlay("widget", "en", "unused"),
+    });
+    // en is already supplied by the base string, so the second overlay is
+    // reported — proving it was read — and the first alone would merge fine.
+    expect(() => findDictionary("widget", "1", ["d"], readFile, listDir)).toThrow(/d\/b\/widget@1\.overlay\.yml/);
+  });
+
+  it("does not enter dot-directories", () => {
+    const { readFile, listDir } = tree({ "d/.git/widget@1.yml": dict("widget", "x") });
+    expect(findDictionary("widget", "1", ["d"], readFile, listDir)).toBeUndefined();
+  });
+
+  it("an overlay below a dir with no base anywhere is still reported", () => {
+    const { readFile, listDir } = tree({ "d/a/widget@1.overlay.yml": overlay("widget", "ja", "x") });
+    expect(() => findDictionary("widget", "1", ["d"], readFile, listDir)).toThrow(/no base dictionary/);
+  });
+});

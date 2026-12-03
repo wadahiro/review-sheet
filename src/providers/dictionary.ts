@@ -408,18 +408,61 @@ export function resolveVariantDefaults(doc: DictionaryDoc, variant: string | und
   return { ...doc, parameters };
 }
 
-// Find <product>@<version>.yml across dirs, first readable wins.
+// Every file named `filename` under ONE metadata dir, the dir itself and every
+// directory below it, in a stable order (direct file first, then subdirectories
+// by name). The name decides, never the place: the directory a dictionary sits
+// in and how deep carry no meaning, so a shared repository may arrange its
+// files however it likes without every project listing each folder.
+//
+// Without `listDir` (an injected I/O a caller may not have, exactly like
+// RecipeIO.listDir) only the direct path is opened — the behaviour before this
+// existed. Dot-directories (`.git`) are not entered: a clone or submodule root
+// is the ordinary thing to point at, and its metadata is not dictionaries.
+// A rejected alternative: indexing the tree once per build. A dictionary set is
+// tens to ~a hundred files, so the walk costs less than the cache's own
+// invalidation rules would.
+function filesNamed(
+  dir: string,
+  filename: string,
+  readFile: (path: string) => string | null,
+  listDir: ((path: string) => string[] | null) | undefined
+): { path: string; content: string }[] {
+  const found: { path: string; content: string }[] = [];
+  const direct = readFile(`${dir}/${filename}`);
+  if (direct !== null) found.push({ path: `${dir}/${filename}`, content: direct });
+  if (listDir === undefined) return found;
+  const entries = listDir(dir);
+  if (entries === null) return found;
+  for (const name of [...entries].sort()) {
+    if (name.startsWith(".")) continue;
+    // null = not a directory (listDir's own contract), so no separate type check.
+    if (listDir(`${dir}/${name}`) === null) continue;
+    found.push(...filesNamed(`${dir}/${name}`, filename, readFile, listDir));
+  }
+  return found;
+}
+
+// Find <product>@<version>.yml across dirs. Between dirs the first one holding
+// it wins (a project-local dir is written after a shared one on purpose); inside
+// ONE dir two of them is an error, since which one applies would depend on
+// nothing the author wrote.
 function findFile(
   product: string,
   version: string,
   metadataDirs: string[],
-  readFile: (path: string) => string | null
+  readFile: (path: string) => string | null,
+  listDir: ((path: string) => string[] | null) | undefined
 ): { path: string; content: string } | undefined {
   const filename = `${product}@${version}.yml`;
   for (const dir of metadataDirs) {
-    const path = `${dir}/${filename}`;
-    const content = readFile(path);
-    if (content !== null) return { path, content };
+    const hits = filesNamed(dir, filename, readFile, listDir);
+    if (hits.length > 1) {
+      throw new Error(
+        `${hits.map((h) => h.path).join(", ")}: ${hits.length} copies of ${filename} under metadata dir ${dir} — ` +
+          `which one applies is ambiguous; keep one`
+      );
+    }
+    if (hits.length === 1) return hits[0];
   }
   return undefined;
 }
@@ -427,21 +470,16 @@ function findFile(
 // Find every readable <product>@<version>.overlay.yml across ALL dirs, in dir
 // order — unlike findFile's base lookup, more than one is legal by design: a
 // project-local metadata dir can overlay a shared team dictionary without
-// forking it (see mergeOverlays).
+// forking it (see mergeOverlays). Several under one dir are all taken too.
 function findOverlayFiles(
   product: string,
   version: string,
   metadataDirs: string[],
-  readFile: (path: string) => string | null
+  readFile: (path: string) => string | null,
+  listDir: ((path: string) => string[] | null) | undefined
 ): { path: string; content: string }[] {
   const filename = `${product}@${version}.overlay.yml`;
-  const found: { path: string; content: string }[] = [];
-  for (const dir of metadataDirs) {
-    const path = `${dir}/${filename}`;
-    const content = readFile(path);
-    if (content !== null) found.push({ path, content });
-  }
-  return found;
+  return metadataDirs.flatMap((dir) => filesNamed(dir, filename, readFile, listDir));
 }
 
 // Load a whole dictionary — used by bind.ts's loadBindSources() (which builds
@@ -456,10 +494,13 @@ export function findDictionary(
   product: string,
   version: string,
   metadataDirs: string[],
-  readFile: (path: string) => string | null
+  readFile: (path: string) => string | null,
+  // Optional: absent = only `<dir>/<file>` is opened, as before subdirectories
+  // were searched.
+  listDir?: (path: string) => string[] | null
 ): DictionaryDoc | undefined {
-  const found = findFile(product, version, metadataDirs, readFile);
-  const overlays = findOverlayFiles(product, version, metadataDirs, readFile);
+  const found = findFile(product, version, metadataDirs, readFile, listDir);
+  const overlays = findOverlayFiles(product, version, metadataDirs, readFile, listDir);
   if (!found) {
     // An overlay has nothing to overlay without a base — this is what makes
     // "overlay without base" fail loud instead of silently contributing

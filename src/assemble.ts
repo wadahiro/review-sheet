@@ -728,6 +728,8 @@ export type AssembleOpts = {
   // on this sheet.
   dictionaries?: Record<string, SheetDictionaryBinding[]>;
   readFile: (path: string) => string | null; // sync
+  // Lets metadata_dirs be searched below their top level (see findDictionary).
+  listDir?: (path: string) => string[] | null;
 };
 
 const EMPTY_PROJECT_META: ProjectMetaDoc = { params: {} };
@@ -1435,7 +1437,7 @@ function materializeDrafts(
   // whose dictionary groups all but one entry.
 
   const dirs = opts.metadataDirs ?? [];
-  const found = findDictionary(binding.product, binding.version, dirs, opts.readFile);
+  const found = findDictionary(binding.product, binding.version, dirs, opts.readFile, opts.listDir);
   // Whether this dictionary groups anything at all (see the note at `opt`).
   // `null` counts as STATED: a dictionary whose every entry says "outside the
   // tabs" has an arrangement and is describing it, unlike one that simply never
@@ -2832,7 +2834,7 @@ export function assembleSheetsWithReport(
     for (const b of sheetDictionaries) {
       if (b.deployed_file !== undefined) declaredDeployed.set(b.component ?? "", b.deployed_file);
     }
-    const bindSources: ScopedBindSource[] = loadBindSources(sheetDictionaries, opts.metadataDirs ?? [], opts.readFile, si.dictKeySteps).map(
+    const bindSources: ScopedBindSource[] = loadBindSources(sheetDictionaries, opts.metadataDirs ?? [], opts.readFile, si.dictKeySteps, opts.listDir).map(
       (source, i) => ({ source, component: sheetDictionaries[i]!.component })
     );
     // Bind every draft against this sheet's dictionaries BEFORE materialize
@@ -3500,6 +3502,7 @@ export function assembleSheetsWithReport(
 
   const enriched = enrich(input, {
     readFile: opts.readFile,
+    listDir: opts.listDir,
     project: opts.projectPath,
     metadataDirs: opts.metadataDirs,
     argumentSpecs: opts.argumentSpecs,

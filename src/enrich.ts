@@ -17,6 +17,7 @@ import { pickLang, type ParameterSheetInput, type Category, type Parameter } fro
 
 export type EnrichOptions = {
   readFile: (path: string) => string | null;
+  listDir?: (path: string) => string[] | null;
   lang?: "en" | "ja";
   // Language the NATIVE channels (argument_specs.yml / Terraform variables.tf)
   // are actually written in — see MetadataContext.nativeLang in metadata.ts.
@@ -577,7 +578,7 @@ export function enrich(
   // matched against a dictionary entry.
   const bindSources: BindSource[] = opts.bindings
     ? []
-    : loadBindSources(dictionaries, opts.metadataDirs ?? [], opts.readFile);
+    : loadBindSources(dictionaries, opts.metadataDirs ?? [], opts.readFile, undefined, opts.listDir);
   const bindErrors: string[] = [];
 
   // `container` is the row's own, when it has one: a block is matched by its
