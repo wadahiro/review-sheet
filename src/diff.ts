@@ -17,7 +17,7 @@ export type CellDiff = {
   to?: string;
 };
 
-export type FieldDiff = { field: "description" | "default" | "remarks"; from?: string; to?: string };
+export type FieldDiff = { field: "description" | "default" | "remarks" | "type" | "scope" | "options"; from?: string; to?: string };
 
 // WHAT KIND of thing changed about a row, which "changed" alone cannot say and
 // a cross-version comparison desperately needs it to.
@@ -55,7 +55,14 @@ export type FieldDiff = { field: "description" | "default" | "remarks"; from?: s
 // such a row says "the vendor's shipped file had this directive and ours does
 // not". Having removed the line, what governs is the product's built-in
 // default — so those rows are MORE exposed to a default moving, not less.
-export type ParamChangeKind = "value" | "effective" | "default" | "doc";
+//
+// `spec` is the product's own description of the setting — its type, where it
+// applies, the values it accepts and what each is called — which is neither prose
+// (`doc`: a reworded sentence changes nothing about the setting) nor a default.
+// A value the product stopped accepting, or a type it changed, is the kind of
+// thing a version upgrade breaks a configuration on, and until this existed the
+// comparison compared neither and reported the row unchanged.
+export type ParamChangeKind = "value" | "effective" | "default" | "spec" | "doc";
 
 export type ParamDiff = {
   key: string;
@@ -268,10 +275,25 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
   const unset = (p: ParamData | undefined): boolean =>
     p === undefined || effectiveOrigin(p) === "default" || effectiveOrigin(p) === "baseline";
 
+  // The product's facts about the setting. Compared on `en`, like the prose
+  // above, so a translation a newer dictionary adds is not a changed option.
+  const specOf = (p: ParamData | undefined, field: "type" | "scope" | "options"): string | undefined => {
+    if (field === "options") {
+      return p?.options === undefined ? undefined : p.options.map((o) => `${o.value}=${pickLang(o.label, "en") ?? ""}`).join("\n");
+    }
+    return p?.extra?.[field];
+  };
+  for (const field of ["type", "scope", "options"] as const) {
+    const f = specOf(from, field);
+    const t = specOf(to, field);
+    if (f !== t) fields.push({ field, from: f, to: t });
+  }
+
   const changed: ParamChangeKind[] = [];
   if (cells.some((c) => c.status !== "unchanged")) changed.push("value");
   if (fields.some((f) => f.field === "default")) changed.push(unset(from) && unset(to) ? "effective" : "default");
-  if (fields.some((f) => f.field !== "default")) changed.push("doc");
+  if (fields.some((f) => f.field === "type" || f.field === "scope" || f.field === "options")) changed.push("spec");
+  if (fields.some((f) => f.field === "description" || f.field === "remarks")) changed.push("doc");
 
   let status: DiffStatus;
   if (!from) status = "added";

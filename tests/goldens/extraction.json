@@ -447,7 +447,7 @@
     "file": "tests/fixtures/projects/README.md",
     "parser": "generic",
     "count": 3,
-    "sha": "dc3f83a3c7386301"
+    "sha": "4788a393fef81135"
   },
   {
     "file": "tests/fixtures/projects/ansible-basic/.gitignore",

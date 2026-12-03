@@ -15,6 +15,7 @@ import { carriedDocuments, addressOf, type CarriedDocument, containedPath } from
 import { zipOf } from "./zip.js";
 import { SET_DIR } from "./set-block.js";
 import type { ParamData } from "./prompt.js";
+import { loadDictionaryFile, dictionaryToInput, formatDictionaryReport } from "./dict-view.js";
 import { validateInput, validateReview, validateResults, validateObservation, validateVersionedInput, isVersionedInput } from "./validate.js";
 import { checkResults, formatResultsCheck, resultsCheckFails, mergeResults, type TestResults } from "./testresults.js";
 import { renderTestDoc, renderExcluded, coveringTestText, injectBlocks, unitDocuments } from "./testdoc.js";
@@ -673,10 +674,45 @@ async function writeMarkdownSet(
   );
 }
 
+const readTextOrNull = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf-8");
+  } catch {
+    return null;
+  }
+};
+
+// Dictionary files as models, one per file, in the order given. The report goes to
+// stderr every time: what the page cannot show about a dictionary (how many
+// entries have no description, which sit outside the product's tabs) is exactly
+// what a person deciding whether to trust it needs, and a count nobody sees is no
+// check.
+function dictionaryModels(paths: string[], lang: "ja" | "en"): { file: string; input: ParameterSheetInput }[] {
+  const products = new Set<string>();
+  const out = paths.map((file) => {
+    const loaded = loadDictionaryFile(file, readTextOrNull);
+    products.add(loaded.doc.product);
+    const { input, report } = dictionaryToInput(loaded.doc, { lang, overlay: loaded.overlay });
+    console.error(formatDictionaryReport(report));
+    return { file, input };
+  });
+  // Versions of ONE product are what pair up (the sheet is named by product).
+  // Two products would be two unrelated sheets, and a comparison of them reads
+  // as everything removed and everything added.
+  if (products.size > 1) {
+    throw new Error(`--dictionary takes versions of ONE product, got: ${[...products].join(", ")}`);
+  }
+  return out;
+}
+
 program
   .command("generate")
   .description("Generate parameter sheet HTML")
-  .requiredOption("-i, --input <file...>", "Input JSON file(s); pass several snapshots to build a version history")
+  .option("-i, --input <file...>", "Input JSON file(s); pass several snapshots to build a version history")
+  .option(
+    "--dictionary <file...>",
+    "Make the document out of product dictionaries (<product>@<version>.yml) instead of a model: every entry a row, grouped as the dictionary groups it, the overlay beside it applied. Several files of ONE product become versions, in the order given, to compare in the viewer. Instead of -i"
+  )
   .option("-o, --output <file>", "Output file — or, with --format md, the DIRECTORY the set is written to (default: stdout)")
   .option("--format <kind>", "html (default) | md — markdown is the same model as a set of files, one per sheet, with the chapter tree as directories", "html")
   .option("--title <title>", "Document title")
@@ -714,15 +750,30 @@ program
     "--timezone <zone>",
     "Read the instants this document carries in this IANA zone (Asia/Tokyo), offset kept — today, when each piece of evidence was collected. Decided here for the same reason --lang is: a document has one reader, and an instant resolved once is one the viewer never has to think about. Omitted, they print exactly as recorded"
   )
-  .action(async (opts: { input: string[]; output?: string; title?: string; review: boolean; readonly?: boolean; allow?: string; sources: boolean; previews: boolean; unset: boolean; lang: string; format: string; instances?: string[]; dropEmptyComponents?: boolean; sheets?: string[]; keepUnset?: string[]; evidence?: string[]; timezone?: string }) => {
+  .action(async (opts: { input?: string[]; dictionary?: string[]; output?: string; title?: string; review: boolean; readonly?: boolean; allow?: string; sources: boolean; previews: boolean; unset: boolean; lang: string; format: string; instances?: string[]; dropEmptyComponents?: boolean; sheets?: string[]; keepUnset?: string[]; evidence?: string[]; timezone?: string }) => {
     try {
       if (opts.timezone !== undefined && !knownZone(opts.timezone)) {
         console.error(`unknown timezone: ${opts.timezone} — use an IANA name such as Asia/Tokyo or UTC`);
         process.exit(1);
       }
-      const files = opts.input;
+      if ((opts.input === undefined) === (opts.dictionary === undefined)) {
+        throw new Error("generate needs exactly one of -i <model...> or --dictionary <file...>.");
+      }
+      const files = opts.input ?? [];
       let input: ParameterSheetInput | VersionedSheetInput;
-      if (files.length === 1) {
+      if (opts.dictionary !== undefined) {
+        const models = dictionaryModels(opts.dictionary, opts.lang === "en" ? "en" : "ja");
+        if (models.length === 1) input = validateInput(models[0].input);
+        else {
+          // No dates: a dictionary has none, and a made-up one would order the
+          // versions by a claim nobody made. They stay in the order given.
+          const versions = assembleVersions(models.map((m) => ({ file: m.file, input: validateInput(m.input) })));
+          input = validateVersionedInput({
+            ...versions,
+            metadata: { ...versions.metadata, title: opts.title ?? models[0].input.sheets[0].name },
+          });
+        }
+      } else if (files.length === 1) {
         // A single file: either a single-version model or an explicit versions[] doc.
         const data = JSON.parse(readFileSync(files[0], "utf-8"));
         input = isVersionedInput(data) ? validateVersionedInput(data) : validateInput(data);
@@ -2472,7 +2523,11 @@ program
 program
   .command("diff")
   .description("Compare two input.json snapshots: which parameters were added, removed or changed. Differing rows go to stdout, the summary line to stderr")
-  .requiredOption("-i, --input <file...>", "Two input JSON files: the baseline, then the current one")
+  .option("-i, --input <file...>", "Two input JSON files: the baseline, then the current one")
+  .option(
+    "--dictionary <file...>",
+    "Two dictionaries of ONE product (<product>@<version>.yml), the baseline then the current one, instead of -i: which entries were added or removed, and which changed in default, type, scope, options or wording. Rows are joined by key alone (--cross-category is on), since a product regroups its settings between versions"
+  )
   .option("--changed-only", "Print only the differing rows (default)", true)
   .option("--all", "Print unchanged rows too")
   .option(
@@ -2492,16 +2547,25 @@ program
     "Report a sheet present on only one side as one fact instead of exploding every one of its parameters into removed/added rows (see sheetsOnlyOnOneSide)"
   )
   .option("--format <fmt>", "Output format: text | json (json prints one document, summary included, on stdout)", "text")
-  .action((opts: { input: string[]; all?: boolean; format: string; equivalence?: boolean; excludeDefaultOrigin?: boolean; sheetPresence?: boolean; crossCategory?: boolean }) => {
+  .action((opts: { input?: string[]; dictionary?: string[]; all?: boolean; format: string; equivalence?: boolean; excludeDefaultOrigin?: boolean; sheetPresence?: boolean; crossCategory?: boolean }) => {
     try {
       if (opts.format !== "text" && opts.format !== "json") {
         throw new Error(`Unknown --format "${opts.format}". Use text or json.`);
       }
-      if (opts.input.length !== 2) throw new Error("diff needs exactly two -i files: the baseline and the current one.");
-      const [from, to] = opts.input.map((f) => validateInput(JSON.parse(readFileSync(f, "utf-8"))));
+      if ((opts.input === undefined) === (opts.dictionary === undefined)) {
+        throw new Error("diff needs exactly one of -i <two models> or --dictionary <two files>.");
+      }
+      const given = opts.input ?? opts.dictionary!;
+      if (given.length !== 2) {
+        throw new Error(`diff needs exactly two ${opts.input ? "-i" : "--dictionary"} files: the baseline and the current one.`);
+      }
+      const [from, to] =
+        opts.dictionary !== undefined
+          ? dictionaryModels(opts.dictionary, "en").map((m) => validateInput(m.input))
+          : given.map((f) => validateInput(JSON.parse(readFileSync(f, "utf-8"))));
       const excludeDefaultOrigin = Boolean(opts.equivalence || opts.excludeDefaultOrigin);
       const sheetPresence = Boolean(opts.equivalence || opts.sheetPresence);
-      const crossCategory = Boolean(opts.equivalence || opts.crossCategory);
+      const crossCategory = Boolean(opts.equivalence || opts.crossCategory || opts.dictionary !== undefined);
       const result: DiffResult = diffSheets(from.sheets, to.sheets, { excludeDefaultOrigin, sheetPresence, crossCategory });
 
       // In text mode "no differences" is an empty stdout, which a CI job cannot
@@ -2552,7 +2616,9 @@ program
             ? " (effective: the product default moved under an unset value)"
             : docOnlyRow
               ? " (description/remarks only)"
-              : "";
+              : p.changed.includes("spec")
+                ? " (spec: type/scope/options changed)"
+                : "";
           console.log(`${mark[p.status]} ${sheetName} > ${cat.path} > ${p.key}${cells ? `: ${cells}` : ""}${kinds}`);
         }
         for (const sub of cat.categories) printCat(sub, sheetName);

@@ -1,0 +1,299 @@
+// A product dictionary as a sheet of its own: every entry a row, read by itself
+// — no project, no sheet.yml, no binding — so a dictionary can be browsed, and
+// two versions of one product compared, without building a dummy project around
+// them.
+//
+// Not `materializeDrafts` (assemble.ts), deliberately. That function answers
+// "which of this product's settings does a PROJECT leave unset", and its three
+// gates are right for that ledger and wrong for a catalog: it refuses a
+// `coverage: partial` dictionary (a catalog of what someone wrote down is
+// exactly what is being asked for here, and the page says so by being named
+// after the dictionary), it skips `kind: container` entries (no value to
+// assert as a default), and it drops entries with no default. Each of those
+// loses a row, and losing a row is the failure this project exists to prevent.
+// Here every entry is a row; nothing is excluded, so nothing needs a count of
+// what was.
+//
+// The facts reach the rows through the SAME path every sheet uses: a Binding per
+// key, then `enrich()`. A second copy of "which dictionary field lands in which
+// row field" would be the thing that drifts the next time a field is added.
+//
+// Pure over its inputs: the file system arrives as `readFile`.
+
+import type { Binding } from "./bind.js";
+import { enrich } from "./enrich.js";
+import {
+  findDictionary,
+  type DictionaryDoc,
+  type DictionaryParam,
+} from "./providers/dictionary.js";
+import "./providers/index.js";
+import {
+  pickLang,
+  type Category,
+  type ColumnDefinition,
+  type LangText,
+  type Parameter,
+  type ParameterSheetInput,
+  type SimpleParameter,
+} from "./types.js";
+
+// `<product>@<version>.yml`. The product is everything before the FIRST `@` (a
+// product name has none) and the version everything after it, because a version
+// may itself hold dots, dashes and plus signs (`252-67.el9_8.4`).
+const DICTIONARY_FILE = /^([^@]+)@(.+)\.yml$/;
+
+export type DictionaryFileName = { product: string; version: string; dir: string };
+
+export function parseDictionaryFileName(path: string): DictionaryFileName {
+  const slash = path.lastIndexOf("/");
+  const dir = slash === -1 ? "." : path.slice(0, slash) || "/";
+  const base = slash === -1 ? path : path.slice(slash + 1);
+  if (base.endsWith(".overlay.yml")) {
+    throw new Error(
+      `${path}: this is an overlay. Name the dictionary it overlays (${base.replace(/\.overlay\.yml$/, ".yml")}); ` +
+        `an overlay beside it in the same directory is applied automatically`
+    );
+  }
+  const m = DICTIONARY_FILE.exec(base);
+  if (!m) throw new Error(`${path}: not a dictionary file name — expected <product>@<version>.yml`);
+  return { product: m[1], version: m[2], dir };
+}
+
+export type LoadedDictionary = {
+  doc: DictionaryDoc;
+  path: string;
+  // The overlay merged onto it, when one sits beside it — said, not implied: the
+  // rows then show the merged wording and a reader comparing against the file on
+  // disk would otherwise not know why they differ.
+  overlay?: string;
+};
+
+// The same loader every build uses (findDictionary), so what is shown is exactly
+// what a project binding would see — overlay merge included. No `listDir`: the
+// request is for the file NAMED, and a recursive search could find a second copy
+// somewhere else and refuse a file that is perfectly clear.
+export function loadDictionaryFile(path: string, readFile: (p: string) => string | null): LoadedDictionary {
+  const { product, version, dir } = parseDictionaryFileName(path);
+  if (readFile(path) === null) throw new Error(`${path}: cannot read dictionary`);
+  const doc = findDictionary(product, version, [dir], readFile);
+  if (!doc) throw new Error(`${path}: cannot read dictionary`);
+  // The file name is how a person finds a dictionary, the document is what it
+  // IS. Disagreeing means a copy renamed by hand, and showing it under either
+  // name would be asserting a product/version it does not describe.
+  if (doc.product !== product || doc.version !== version) {
+    throw new Error(
+      `${path}: the file is named ${product}@${version} but declares ${doc.product}@${doc.version} — ` +
+        `one of them is wrong`
+    );
+  }
+  const overlayPath = `${dir}/${product}@${version}.overlay.yml`;
+  return { doc, path, ...(readFile(overlayPath) !== null ? { overlay: overlayPath } : {}) };
+}
+
+// ---- The sheet -----------------------------------------------------------------
+
+const UNCATEGORIZED = "Uncategorized";
+// A dictionary's `group: null` is a STATEMENT — the product edits this field
+// outside its own tab structure (see DictionaryParam.group) — and is not the same
+// as no group at all, which is a gap. Two names, so the page keeps the two apart.
+const OUTSIDE_TABS = "Outside the product's tabs";
+const OUTSIDE_TABS_LABEL: LangText = { en: OUTSIDE_TABS, ja: "製品の画面のタブの外" };
+const EXEMPLARS = 5;
+
+function pathOf(group: DictionaryParam["group"]): string[] {
+  if (group === null) return [OUTSIDE_TABS];
+  if (Array.isArray(group)) {
+    const segs = group.filter((g) => typeof g === "string" && g.trim() !== "");
+    return segs.length > 0 ? segs : [UNCATEGORIZED];
+  }
+  return [group || UNCATEGORIZED];
+}
+
+const isVariantMap = (d: DictionaryParam["default"]): d is Record<string, string | number | boolean> =>
+  typeof d === "object" && d !== null;
+
+// A default that is a map is the product having NO single default (httpd's
+// StartServers is 3 or 5 by MPM). A catalog states that as it is rather than
+// choosing a variant for the reader — which one applies is a project's to
+// declare, and there is no project here.
+const variantDefault = (d: Record<string, string | number | boolean>): string =>
+  Object.entries(d)
+    .map(([variant, v]) => `${variant}: ${String(v)}`)
+    .join(" / ");
+
+export type Exemplars = { count: number; first: string[] };
+const exemplars = (keys: string[]): Exemplars => ({ count: keys.length, first: keys.slice(0, EXEMPLARS) });
+
+// What the build observed about this dictionary — facts only (R2). Each count
+// carries its first few members (R4), so a number can be refuted by reading it.
+export type DictionaryViewReport = {
+  product: string;
+  version: string;
+  rows: number;
+  overlay?: string;
+  containers: Exemplars;
+  outsideTabs: Exemplars;
+  ungrouped: Exemplars;
+  perVariantDefault: Exemplars;
+  noDescription: Exemplars;
+};
+
+type Node = { name: string; label?: LangText; params: Parameter[]; children: Map<string, Node> };
+
+function toCategories(nodes: Map<string, Node>): Category[] {
+  return [...nodes.values()].map((n) => ({
+    name: n.name,
+    ...(n.label !== undefined ? { label: n.label } : {}),
+    ...(n.params.length > 0 ? { params: n.params } : {}),
+    ...(n.children.size > 0 ? { categories: toCategories(n.children) } : {}),
+  }));
+}
+
+const optionsText = (p: Parameter, lang: "ja" | "en"): string | undefined => {
+  if (p.options === undefined || p.options.length === 0) return undefined;
+  return p.options
+    .map((o) => {
+      const label = pickLang(o.label, lang);
+      return label !== undefined && label !== "" && label !== o.value ? `${o.value} (${label})` : o.value;
+    })
+    .join(" | ");
+};
+
+const COLUMNS: { field: string; en: string; ja: string }[] = [
+  { field: "type", en: "Type", ja: "型" },
+  { field: "scope", en: "Scope", ja: "適用範囲" },
+  { field: "options", en: "Options", ja: "選択肢" },
+  { field: "kind", en: "Kind", ja: "種別" },
+  { field: "secret", en: "Secret", ja: "秘匿値" },
+  { field: "docs_url", en: "Docs", ja: "ドキュメント" },
+];
+
+export function dictionaryToInput(
+  doc: DictionaryDoc,
+  opts: { lang: "ja" | "en"; title?: string; overlay?: string }
+): { input: ParameterSheetInput; report: DictionaryViewReport } {
+  const roots = new Map<string, Node>();
+  const bindings = new Map<string, Binding>();
+  const outsideTabs: string[] = [];
+  const ungrouped: string[] = [];
+  const containers: string[] = [];
+  const perVariant: string[] = [];
+
+  for (const [key, entry] of Object.entries(doc.parameters)) {
+    const variants = isVariantMap(entry.default);
+    const param = {
+      key,
+      value: "",
+      origin: "default",
+      ...(entry.presence !== undefined ? { presence: true as const } : {}),
+      // Set here, so enrich's fill-only rule keeps it: a map would otherwise
+      // reach the cell as "[object Object]".
+      ...(variants ? { default: variantDefault(entry.default as Record<string, string | number | boolean>) } : {}),
+    } as SimpleParameter;
+    if (entry.kind === "container") {
+      containers.push(key);
+      param.extra = { kind: "container" };
+    }
+    if (variants) perVariant.push(key);
+    if (entry.group === null) outsideTabs.push(key);
+    else if (entry.group === undefined) ungrouped.push(key);
+
+    let level = roots;
+    let node: Node | undefined;
+    for (const name of pathOf(entry.group)) {
+      let next = level.get(name);
+      if (!next) {
+        next = { name, params: [], children: new Map(), ...(name === OUTSIDE_TABS ? { label: OUTSIDE_TABS_LABEL } : {}) };
+        level.set(name, next);
+      }
+      node = next;
+      level = next.children;
+    }
+    node!.params.push(param);
+    bindings.set(key, { product: doc.product, version: doc.version, dictKey: key, entry, method: "exact", docProvenance: doc.provenance });
+  }
+
+  const sheet = {
+    name: doc.product,
+    // The rows are all the product's own entries, none of them set by anyone: on
+    // an ordinary sheet that is the unset rows the viewer folds away behind a
+    // filter, and here it is the whole content. Same declaration `--keep-unset`
+    // makes (Sheet.unset_is_content).
+    unset_is_content: true,
+    categories: toCategories(roots),
+  };
+  const input: ParameterSheetInput = {
+    metadata: { title: opts.title ?? `${doc.product}@${doc.version}`, version: doc.version },
+    builds: [{ sheet: doc.product, product: doc.product, version: doc.version }],
+    sheets: [sheet],
+  };
+
+  const { input: enriched } = enrich(input, {
+    readFile: () => null,
+    lang: opts.lang,
+    // A missing description is a fact about the dictionary, reported below, and
+    // not a build error — a catalog of a half-described product is still a catalog.
+    strict: false,
+    bindings: (_sheet, key) => bindings.get(key),
+  });
+
+  const undescribed: string[] = [];
+  const present = new Set<string>();
+  const visit = (cats: Category[] | undefined): void => {
+    for (const c of cats ?? []) {
+      for (const p of c.params ?? []) {
+        const param = p as Parameter;
+        const extra: Record<string, string> = { ...(param.extra ?? {}) };
+        const text = optionsText(param, opts.lang);
+        if (text !== undefined) extra.options = text;
+        if (param.secret === true) extra.secret = "secret";
+        if (Object.keys(extra).length > 0) param.extra = extra;
+        for (const f of Object.keys(extra)) present.add(f);
+        if (param.description === undefined) undescribed.push(param.key);
+      }
+      visit(c.categories);
+    }
+  };
+  visit(enriched.sheets[0].categories);
+
+  // A column nobody has a value in is a column of nothing: only the ones this
+  // dictionary actually uses are declared.
+  const columns: ColumnDefinition[] = COLUMNS.filter((c) => present.has(c.field)).map((c) => ({
+    field: c.field,
+    header: c.en,
+    header_lang: { en: c.en, ja: c.ja },
+  }));
+  if (columns.length > 0) enriched.columns = columns;
+
+  const rows = Object.keys(doc.parameters).length;
+  return {
+    input: enriched,
+    report: {
+      product: doc.product,
+      version: doc.version,
+      rows,
+      ...(opts.overlay !== undefined ? { overlay: opts.overlay } : {}),
+      containers: exemplars(containers),
+      outsideTabs: exemplars(outsideTabs),
+      ungrouped: exemplars(ungrouped),
+      perVariantDefault: exemplars(perVariant),
+      noDescription: exemplars(undescribed),
+    },
+  };
+}
+
+// One line a person reads on stderr. Counts always shown WITH their members.
+export function formatDictionaryReport(r: DictionaryViewReport): string {
+  const line = (label: string, e: Exemplars): string =>
+    e.count === 0 ? "" : `\n  ${label}: ${e.count} (${e.first.join(", ")}${e.count > e.first.length ? ", …" : ""})`;
+  return (
+    `${r.product}@${r.version}: ${r.rows} entries` +
+    (r.overlay !== undefined ? `, overlay applied (${r.overlay})` : "") +
+    line("containers", r.containers) +
+    line("per-variant defaults", r.perVariantDefault) +
+    line("outside the product's tabs", r.outsideTabs) +
+    line("no group", r.ungrouped) +
+    line("no description", r.noDescription)
+  );
+}
