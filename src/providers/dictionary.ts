@@ -9,7 +9,7 @@ import { parse, stringify } from "yaml";
 import Ajv from "ajv";
 import dictionarySchema from "../schema/dictionary.schema.json";
 import { suggestNearest, formatAjvErrors } from "../schema-errors.js";
-import { pickLang, type DefaultBasis } from "../types.js";
+import { pickLang } from "../types.js";
 import {
   registerMetadataProvider,
   collapseProvenance,
@@ -55,7 +55,7 @@ export type DictionaryParam = {
   description?: LangText;
   // The value in force on a system running this product at this version when
   // the project's files do not set the key. HOW that is known is
-  // `default_basis` (or the document's `defaults_basis`) — see DefaultBasis:
+  // `default_basis` (or the document's `defaults_basis`) — see ReadingMethod:
   // the claim is one thing, the strength of the evidence for it another, and
   // for as long as this field alone existed the two could not be told apart.
   //
@@ -70,23 +70,44 @@ export type DictionaryParam = {
   // is built without knowing it. Resolved once, in loadBindSources, so
   // everything downstream sees the scalar it always saw.
   default?: string | number | boolean | Record<string, string | number | boolean>;
-  // This entry's own basis, overriding the document's. Same shape as
-  // `provenance`: a document says what it read MOST of its defaults from, and
-  // an entry that differs says so itself — a dictionary re-emitted from a
-  // measurement carries `applied` at the document level and `declared` on the
-  // handful of keys the measurement could not reach.
-  default_basis?: DefaultBasis;
-  // The write path REFUSES to leave this key out: there is no value in force
-  // when it is absent, because absent is not a state the product accepts. Not
-  // a default and not the lack of one — a third thing, and the only one of the
-  // three that says something about every system rather than about this
-  // dictionary's knowledge.
+  // The value the product's own UI puts in an EMPTY form. Not a default: the
+  // console prefills a field and the product applies something else when the
+  // key is absent, and publishing the first as the second is the failure this
+  // whole shape exists to prevent — measured on one release, 6 of 36.
   //
-  // `true` only, and only on a REFUSAL that was observed: a key that merely
-  // looks mandatory is a key whose default nobody established, which is what
-  // leaving both this and `default` out already says. Carries no `default`, and
-  // the schema refuses the pair.
-  required?: true;
+  // Carried rather than dropped because it is a real fact a reviewer wants:
+  // "the console would have put 1 here" explains a value somebody accepted
+  // without reading it. Shown as what it is, never in the default's place.
+  prefill?: string | number | boolean;
+  // The value a file the PACKAGE INSTALLS sets — which is not what the product
+  // applies when the key is absent, because the key is not absent: the shipped
+  // file sets it. logrotate's man page documents `rotate` as 0 and the
+  // /etc/logrotate.conf its package installs writes 4, so a policy omitting
+  // the directive keeps four generations, not none. Both true, one layer apart.
+  //
+  // A VALUE here and the FILE on the reading this entry's `sources.shipped`
+  // cites: the file is one fact about the whole document and repeating it on
+  // every entry is the duplication the old document-level `defaults_from`
+  // avoided by saying it once -- and by then putting the value in `default`,
+  // which is the conflation this pair removes.
+  shipped?: string | number | boolean;
+  // What the PRODUCT does with the key absent, where that was observed and is
+  // not a value. Two measured outcomes, and neither is a default nor the lack
+  // of one -- they say something about every system running this product,
+  // where the absence of both this and `default` says only that nobody
+  // established what happens.
+  //
+  // `refused`: there is no value in force, because absent is not a state the
+  // product accepts (the write path rejects it).
+  // `passed_through`: the product applies nothing at all and the absence
+  // reaches whatever consumes the value. Measured at 13 of 48 keys on one real
+  // provider -- a population big enough that reading it as "no default" and
+  // dropping the rows is the silent loss this project refuses.
+  //
+  // Only on an OBSERVED outcome: a key that merely looks mandatory is a key
+  // whose default nobody established. Carries no `default`; the schema refuses
+  // the pair.
+  absence?: "refused" | "passed_through";
   // The value in force depends on ANOTHER of this product's settings: the
   // membership attribute a directory mapper applies is `uid` for most servers
   // and `cn` where the sheet's own `vendor` row says Active Directory.
@@ -106,6 +127,12 @@ export type DictionaryParam = {
     values: Record<string, string | number | boolean>;
     absent?: string | number | boolean;
   };
+  // Which reading answered for THIS entry's fields, overriding the document's.
+  // The exception, not the rule: a document names its instruments once and an
+  // entry says so only where it differs -- a dictionary whose defaults were
+  // measured carries the measurement at the document level and names the
+  // handful of keys that fell to something weaker here.
+  sources?: Record<string, FieldSource>;
   type?: string;
   // Where/when the setting applies, in the product's own terms (Keycloak's
   // build-time vs runtime, an nginx directive's valid context). Documentation.
@@ -263,9 +290,11 @@ export const DICTIONARY_PARAM_FIELDS = [
   "label",
   "description",
   "default",
-  "default_basis",
-  "required",
+  "prefill",
+  "shipped",
+  "absence",
   "default_by",
+  "sources",
   "type",
   "scope",
   "group",
@@ -281,8 +310,8 @@ export const DICTIONARY_PARAM_FIELDS = [
 ] as const;
 
 export const DICTIONARY_DOC_FIELDS = [
-  "product", "version", "provenance", "coverage", "generated_by", "docs_url",
-  "block_label", "defaults_from", "defaults_basis", "parameters",
+  "product", "version", "provenance", "coverage", "docs_url",
+  "block_label", "readings", "sources", "parameters",
 ] as const;
 
 type Empty<T extends never> = T;
@@ -291,43 +320,105 @@ type _ParamFieldsAreReal = Empty<Exclude<(typeof DICTIONARY_PARAM_FIELDS)[number
 type _DocFieldsCoverType = Empty<Exclude<keyof DictionaryDoc, (typeof DICTIONARY_DOC_FIELDS)[number]>>;
 type _DocFieldsAreReal = Empty<Exclude<(typeof DICTIONARY_DOC_FIELDS)[number], keyof DictionaryDoc>>;
 
-export type { DefaultBasis } from "../types.js";
+// WHICH INSTRUMENT READ A FACT. A closed set of what was DONE, carrying no
+// order: these are not strengths, they are different acts, and a consumer that
+// wants to rank them says so itself (see judge.ts).
+//
+// The distinction exists because the failure this whole area is shaped by was
+// not weak evidence — it was accurate evidence for a DIFFERENT claim. One
+// product's component dictionary published its provider registry's declared
+// `defaultValue`, which is what the admin console builds its empty form from,
+// as the value the product applies when the key is absent. Audited against the
+// product's own code: of 36 declared defaults measured, 6 were contradicted.
+// Nothing about that reading was careless; it answered the wrong question.
+export type ReadingMethod =
+  // The product was run with the key absent and itself reported the value it is
+  // operating with (`sshd -T`, `SHOW`, a config dump).
+  | "effective"
+  // An object was created with the key absent and read back from a view shown
+  // to be storage: the product WROTE the value. Says nothing about an object
+  // UPDATED without the key, which keeps whatever it had.
+  | "stored"
+  // The product was made to ACT with the key absent, and the outcome
+  // discriminates the value (a response header, a status, when a connection
+  // closes). The only route for a setting resolved at the point of use.
+  | "behaviour"
+  // A machine-readable declaration inside the build's own artifact, read
+  // without running the setting (`httpd -L`, a reflected option registry,
+  // `pg_settings.boot_val`). What the registry declares and what the read path
+  // applies are the same thing only where the read path consults it.
+  | "registry"
+  // The source of this exact build, read statically.
+  | "source"
+  // A file the package installs — the value itself, or a commented-out
+  // statement of it.
+  | "packaged"
+  // The product's documentation at the pinned version.
+  | "manual"
+  // The product's own UI: form definitions, message bundles, tab structure.
+  | "console"
+  // None of the above. Requires `note`, and nothing ranks it.
+  | "other";
+
+// One act of reading, described. A dictionary names its instruments once and
+// then says, per field, which one answered — so a document whose keys come
+// from a binary while its prose comes from a manual can state that, which a
+// single document-level word cannot.
+export type Reading = {
+  method: ReadingMethod;
+  // What was read or run, in words a reader can go and repeat: the command,
+  // the file as the package installs it, the image and version. Required,
+  // because a method alone ("manual") names no document.
+  locator: string;
+  // Free text, and the ONLY free text in this model. It lives on the reading
+  // rather than on an entry deliberately: a note beside a value is a place for
+  // anything at all, while a note on an instrument is bounded by having to
+  // describe that instrument. Required for `other`, where the method itself
+  // says nothing.
+  note?: string;
+  // What makes a `registry` reading admissible for a `default`. A registry
+  // that feeds a FORM declares what the console prefills, not what the product
+  // applies, and the two are indistinguishable from the registry alone — so
+  // the emitter must have compared it against an observing reading and say
+  // what came of that, by key.
+  corroborated_by?: {
+    reading: string;
+    compared: number;
+    agreed: number;
+    // Named, never counted: whether 30 of 36 makes the rest believable is the
+    // reader's judgment, and it cannot be made at all without these.
+    disagreed: string[];
+  };
+};
+
+// Which reading answered for one field — a reading id, or one per language
+// where two instruments split a field. The second form exists because
+// `description` genuinely splits: one real dictionary's English is the
+// product's own console text while its Japanese was borrowed from a later
+// release, and no single instrument describes both.
+export type FieldSource = string | { en?: string; ja?: string };
 
 export type DictionaryDoc = {
   product: string;
   version: string;
-  // WHERE this document's `default` values were read, when they were read from
-  // a file a distribution ships rather than from the product's own
-  // documentation.
+  // THE INSTRUMENTS this document was built with, named once so each field can
+  // say which one answered for it. Replaces a single document-level word that
+  // was doing two jobs: measured across forty real dictionaries, one file's
+  // `provenance: official` described its PROSE (a man page) while its defaults
+  // came from running the daemon, and a second file of the SAME product used
+  // the same word for its defaults because it carries no prose at all. One
+  // field cannot mean both, and nothing said which it meant.
+  readings?: Record<string, Reading>;
+  // Which reading answered for each FIELD of every entry, unless the entry
+  // overrides it. The field names are the entry's own (`default`, `shipped`,
+  // `prefill`, `description`, `label`, `options`, `group`, `type`...).
   //
-  // Two different questions wear one field otherwise. `default` is documented
-  // as "what the PRODUCT says", and for httpd or systemd that is what it holds;
-  // logrotate's dictionary takes every default from the /etc/logrotate.conf its
-  // package installs, which is a different fact — the same distinction
-  // `ParameterBase.baseline` already draws with httpd's `ServerRoot`
-  // (`/usr/local/apache` upstream, `/etc/httpd` as RHEL ships it).
-  //
-  // Measured, on the row that prompted this: logrotate's man page says `rotate`
-  // defaults to 0 and the shipped logrotate.conf sets 4, so a policy omitting
-  // the directive keeps four generations, not none. Both true, one layer apart
-  // — and a row showing `4` beside a description reading "Default is 0" reads
-  // as broken until it says where the 4 came from.
-  //
-  // Absent means the product documents its own defaults, which is the ordinary
-  // case and costs those extractions nothing. Document-level because a
-  // dictionary reads its defaults from one place; the per-entry form waits for
-  // a dictionary that genuinely mixes the two.
-  defaults_from?: string;
-  // The basis every `default` in this document has unless its own entry says
-  // otherwise — see DefaultBasis. Document-level because a dictionary reads its
-  // defaults from one place, the same reason `defaults_from` is.
-  //
-  // Absent is read as the WEAKEST class (`documented`) and reported by
-  // dictionary name rather than refused: no dictionary written before this
-  // field existed carries it, and a hard error would reject every one of them
-  // at once. It becomes an error for a dictionary a generator emits once every
-  // emitter stamps its own.
-  defaults_basis?: DefaultBasis;
+  // A field with NO reading is a field nobody said anything about: read as the
+  // weakest case and reported by dictionary name, never as the strongest. That
+  // direction is the whole point — the failure that prompted this was evidence
+  // that looked stronger than it was, and a silent default of "assume measured"
+  // would reproduce it for every dictionary written before this field existed.
+  sources?: Record<string, FieldSource>;
   // Document-level default provenance, same LangProvenance widening as
   // DictionaryParam.provenance above — a doc-level map is what lets nginx/
   // httpd (hand-transcribed English, community-translated Japanese) declare
@@ -355,7 +446,6 @@ export type DictionaryDoc = {
   // time (a loud, fixable failure) instead of silently shipping a sheet that
   // claims completeness it does not have.
   coverage?: "full" | "partial";
-  generated_by?: string;
   docs_url?: string;
   parameters: Record<string, DictionaryParam>;
 };
@@ -364,6 +454,46 @@ export type DictionaryDoc = {
 // "omitted -> partial" default is defined exactly once.
 export function dictionaryCoverage(doc: DictionaryDoc): "full" | "partial" {
   return doc.coverage ?? "partial";
+}
+
+// WHICH READING ANSWERED for one field of one entry — the single place that
+// question is resolved, so the four Binding constructors, the catalog view and
+// the merge cannot each decide it differently (they each had their own copy of
+// the old basis lookup, and one of them silently had none at all).
+//
+// Entry before document, and a field with no reading anywhere returns
+// undefined: that is "nobody stated it", which every consumer must read as the
+// weakest case. Deliberately NOT falling back to another field's reading — the
+// instrument that read a description says nothing about the one that read a
+// default, and the old single word conflating them is what this replaces.
+export function readingFor(
+  doc: DictionaryDoc,
+  entry: DictionaryParam | undefined,
+  field: string,
+  lang?: string
+): Reading | undefined {
+  const pick = (src: FieldSource | undefined): string | undefined => {
+    if (src === undefined) return undefined;
+    if (typeof src === "string") return src;
+    // A per-language source is only meaningful for a field that HAS languages;
+    // asked without one, a split field cannot answer, and guessing either side
+    // would credit one instrument with the other's work.
+    if (lang === undefined) return undefined;
+    return lang === "ja" ? src.ja : src.en;
+  };
+  const id = pick(entry?.sources?.[field]) ?? pick(doc.sources?.[field]);
+  return id === undefined ? undefined : doc.readings?.[id];
+}
+
+// The method a field's reading used, or undefined when nobody said. The form
+// consumers that only need the word reach for.
+export function methodFor(
+  doc: DictionaryDoc,
+  entry: DictionaryParam | undefined,
+  field: string,
+  lang?: string
+): ReadingMethod | undefined {
+  return readingFor(doc, entry, field, lang)?.method;
 }
 
 // `verbose: true` for the same reason spec.ts wants it: an
@@ -428,7 +558,7 @@ export function parseDictionary(path: string, content: string): DictionaryDoc {
   for (const [key, entry] of Object.entries(doc.parameters)) {
     const said = [
       entry.default !== undefined ? "default" : undefined,
-      entry.required !== undefined ? "required" : undefined,
+      entry.absence !== undefined ? `absence: ${entry.absence}` : undefined,
       entry.default_by !== undefined ? "default_by" : undefined,
     ].filter((x): x is string => x !== undefined);
     if (said.length > 1) {
@@ -441,6 +571,121 @@ export function parseDictionary(path: string, content: string): DictionaryDoc {
   if (absence.length > 0) {
     throw new Error(
       `${path}: ${absence.length} entr(ies) saying two things about absence:\n` + absence.map((c) => `  ${c}`).join("\n")
+    );
+  }
+  // THE READINGS AND WHAT MAY CITE THEM. Everything here is a reference INTO
+  // the same document, or a rule about which instrument can answer which
+  // question — neither of which a schema can express, and both of which fail
+  // silently: a field citing a reading that is not there resolves to
+  // `undefined`, which every consumer reads as "nobody said", so a typo in an
+  // id turns a measured dictionary back into an unstamped one with no error.
+  const readingIssues: string[] = [];
+  const readings = doc.readings ?? {};
+  const cited = new Set<string>();
+  // Which fields genuinely have languages. A per-language source anywhere else
+  // is a statement no consumer can act on — `readingFor` asks for a language
+  // only where the field has one — so it would be silently ignored.
+  const LANG_FIELDS = new Set(["description", "label", "remarks", "options", "block_label"]);
+  // WHICH INSTRUMENT MAY ANSWER WHICH QUESTION. The table is the whole lesson
+  // of the audit that prompted this: a console's form definition is accurate
+  // evidence for what the console prefills and says nothing about what the
+  // product applies when the key is absent, and one dictionary published the
+  // first as the second for 36 keys.
+  const refuse = (field: string, r: Reading, id: string): string | undefined => {
+    if (field === "default" && r.method === "console") {
+      return `cites ${id} (console) for its default — a console reading is what the product's own screen shows, which is \`prefill\`, never what it applies when the key is absent`;
+    }
+    if (field === "default" && r.method === "registry" && r.corroborated_by === undefined) {
+      return `cites ${id} (registry) for its default with no \`corroborated_by\` — what a registry declares and what the read path applies are the same thing only where the read path consults it, and nothing here says anyone checked`;
+    }
+    if (field === "shipped" && r.method !== "packaged") {
+      return `cites ${id} (${r.method}) for \`shipped\`, which is by definition a value read from a file the package installs`;
+    }
+    if (field === "prefill" && r.method !== "console" && r.method !== "registry") {
+      return `cites ${id} (${r.method}) for \`prefill\`, which is what the product's own UI puts in an empty form`;
+    }
+    return undefined;
+  };
+  const checkSources = (
+    where: string,
+    srcs: Record<string, FieldSource> | undefined
+  ): void => {
+    for (const [field, src] of Object.entries(srcs ?? {})) {
+      const ids: string[] = [];
+      if (typeof src === "string") ids.push(src);
+      else {
+        if (!LANG_FIELDS.has(field)) {
+          readingIssues.push(
+            `${where} gives \`${field}\` a per-language source, and \`${field}\` has no languages — nothing would ever read it`
+          );
+        }
+        for (const v of [src.en, src.ja]) if (v !== undefined) ids.push(v);
+      }
+      for (const id of ids) {
+        cited.add(id);
+        const r = readings[id];
+        if (r === undefined) {
+          readingIssues.push(`${where} cites reading "${id}" for \`${field}\`, which this document does not declare`);
+          continue;
+        }
+        const no = refuse(field, r, id);
+        if (no !== undefined) readingIssues.push(`${where} ${no}`);
+      }
+    }
+  };
+  checkSources("the document", doc.sources);
+  for (const [key, entry] of Object.entries(doc.parameters)) {
+    checkSources(`"${key}"`, entry.sources);
+  }
+  for (const [id, r] of Object.entries(readings)) {
+    const c = r.corroborated_by;
+    if (c === undefined) continue;
+    // A reading a corroboration was checked AGAINST is used, even though no
+    // field cites it: it is the observing reading that makes the registry one
+    // admissible at all, so the "nothing cites this" rule must not refuse it.
+    cited.add(c.reading);
+    if (readings[c.reading] === undefined) {
+      readingIssues.push(`reading "${id}" is corroborated by "${c.reading}", which this document does not declare`);
+    } else if (readings[c.reading]!.method === r.method) {
+      readingIssues.push(
+        `reading "${id}" is corroborated by "${c.reading}", which used the same method (${r.method}) — ` +
+          `a reading cannot corroborate itself one copy over`
+      );
+    }
+    // The arithmetic has to hold or the record is about something else: every
+    // key compared either agreed or is named among those that did not.
+    if (c.agreed + c.disagreed.length > c.compared) {
+      readingIssues.push(
+        `reading "${id}" claims ${c.agreed} agreed and names ${c.disagreed.length} that did not, ` +
+          `out of ${c.compared} compared`
+      );
+    }
+    // A key the corroboration says DISAGREED cannot then take its default from
+    // the reading it disagreed with: that is the one case the comparison
+    // actually settled, and settled against.
+    for (const k of c.disagreed) {
+      if (doc.parameters[k] === undefined) {
+        readingIssues.push(`reading "${id}" names "${k}" among the keys that disagreed, and this document has no such key`);
+        continue;
+      }
+      const chosen = doc.parameters[k]!.sources?.default ?? doc.sources?.default;
+      if (chosen === id) {
+        readingIssues.push(
+          `"${k}" takes its default from "${id}", which is one of the keys that reading was measured to get WRONG`
+        );
+      }
+    }
+  }
+  // A reading nothing cites is an instrument nobody used: either a field meant
+  // to cite it does not, or the reading is left over from an earlier emission —
+  // and the first of those is the silent one.
+  for (const id of Object.keys(readings)) {
+    if (!cited.has(id)) readingIssues.push(`reading "${id}" is declared and nothing cites it`);
+  }
+  if (readingIssues.length > 0) {
+    throw new Error(
+      `${path}: ${readingIssues.length} problem(s) with how this dictionary says it was read:\n` +
+        readingIssues.map((c) => `  ${c}`).join("\n")
     );
   }
   // A `default_by` names the setting that DECIDES this one, and a name no entry
@@ -911,7 +1156,14 @@ const dictionaryProvider: MetadataProvider = {
     // enrich.ts's own standalone pass for the `import -f` path).
     if (!query.binding) return undefined;
 
-    const { entry, docProvenance, defaultsFrom, defaultsBasis, lang } = query.binding;
+    const { entry, docProvenance, defaultReading, shippedReading, lang } = query.binding;
+    // The value in force when nobody sets the key, and the reading that
+    // established it: the product's own default, or — where the dictionary has
+    // none and a file the PACKAGE installs sets it — that file's value, which
+    // is what actually applies on this host. One column, shipped winning,
+    // exactly as ParameterBase.baseline resolves the same question.
+    const inForce = entry.default ?? entry.shipped;
+    const forceReading = entry.default !== undefined ? defaultReading : shippedReading;
     // A dictionary's words are the PRODUCT's, copied from a screen somebody
     // opens, so a project may state which language that screen is in
     // (DictionaryBinding.lang) — Keycloak's console is English until a user
@@ -929,7 +1181,7 @@ const dictionaryProvider: MetadataProvider = {
     return {
       label: say(entry.label),
       description: say(entry.description),
-      default: entry.default !== undefined ? String(entry.default) : undefined,
+      default: inForce !== undefined ? String(inForce) : undefined,
       type: entry.type,
       scope: entry.scope,
       // Each option's own name is the product's too, and is read off the same
@@ -950,14 +1202,16 @@ const dictionaryProvider: MetadataProvider = {
                 : { description: say(entry.composite.description) as LangText }),
               modes: entry.composite.modes.map((m) => ({ ...m, label: say(m.label) as LangText })),
             },
-      // Only beside a default there IS: the field explains where a value came
-      // from, and an entry with no default has nothing to explain.
-      default_from: entry.default !== undefined ? defaultsFrom : undefined,
-      // The entry's own basis over the document's — the one place that
-      // precedence is decided, so no consumer repeats it. Only ever beside a
-      // default: a basis is how a DEFAULT is known, and the schema refuses the
-      // pair on the dictionary side for the same reason.
-      default_basis: entry.default !== undefined ? (entry.default_basis ?? defaultsBasis) : undefined,
+      // Only beside a default there IS, and only from a PACKAGED reading: the
+      // field names the FILE a value came from, and every other method's
+      // locator is a command or a document, which the method itself says.
+      default_from:
+        inForce !== undefined && forceReading?.method === "packaged" ? forceReading.locator : undefined,
+      // WHICH INSTRUMENT read the value in force — the one place that is
+      // resolved, so no consumer repeats it. Only ever beside a default: a
+      // method is how a DEFAULT was read, and an entry with none has nothing
+      // for it to describe.
+      default_method: inForce !== undefined ? forceReading?.method : undefined,
       // Only the word travels. Whether the row IS presence was decided when the
       // file was read; a dictionary that could decide it would make the same
       // model verify differently depending on which dictionaries are on disk.
@@ -993,7 +1247,13 @@ registerMetadataProvider(dictionaryProvider);
 export function renderDictionary(doc: DictionaryDoc, opts?: { generator?: string; notes?: string[] }): string {
   const header = [
     `# GENERATED${opts?.generator ? ` by ${opts.generator}` : ""} — do not edit by hand.`,
-    ...(doc.generated_by ? [`# Source: ${doc.generated_by}`] : []),
+    // Each instrument, in the header, because a reader opening the file wants
+    // to know what was run before they want any one entry. Replaces
+    // `generated_by`, a single prose line that said one thing where a document
+    // routinely has two readings answering different fields.
+    ...Object.entries(doc.readings ?? {}).map(
+      ([id, r]) => `# Reading ${id} (${r.method}): ${r.locator}${r.note ? ` — ${r.note}` : ""}`
+    ),
     ...(opts?.notes ?? []).map((n) => `# ${n}`),
   ].join("\n");
 

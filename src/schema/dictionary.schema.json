@@ -27,10 +27,6 @@
         "partial"
       ]
     },
-    "generated_by": {
-      "type": "string",
-      "minLength": 1
-    },
     "docs_url": {
       "$ref": "#/definitions/url"
     },
@@ -48,20 +44,27 @@
         "$ref": "#/definitions/parameter"
       }
     },
-    "defaults_from": {
-      "description": "WHERE this document's `default` values were read, when a file the DISTRIBUTION ships supplied them rather than the product's own documentation — logrotate's dictionary takes them from the /etc/logrotate.conf its package installs, so `rotate` reads 4 while logrotate(8) says the default is 0. Both are true one layer apart, and the sheet shows this beside the value so the row does not read as broken. Document-level, because a dictionary reads its defaults from one place; absent means the product documents its own, which is the ordinary case. An extraction emits it mechanically when it was pointed at such a file — never hand-written.",
-      "type": "string",
-      "minLength": 1
+    "readings": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/reading"
+      },
+      "description": "THE INSTRUMENTS this document was built with, named once so each field can say which one answered for it."
     },
-    "defaults_basis": {
-      "enum": [
-        "applied",
-        "shipped",
-        "declared",
-        "documented"
-      ],
-      "description": "How a `default` in this document is known, strongest first. `applied`: the product itself reports, or was made to show, the value it runs with when nothing sets the key. `shipped`: read from a file the distribution installs, named by `defaults_from`. `declared`: a registry in the product's own code states it, and that registry is not shown to be what the read path consults. `documented`: the product's manual states it. Measured on one component registry, 6 of 36 DECLARED defaults were not what the product applies when the key is absent — which is why the class travels with the value instead of being argued about per product.",
-      "$comment": "Document-level, like `defaults_from`: a dictionary reads its defaults from one place. Absent is read as `documented`, the weakest class, and reported rather than refused — no dictionary predating this field carries it."
+    "sources": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/fieldSource"
+      },
+      "description": "Which reading answered for each FIELD of every entry, unless the entry overrides it. A field with NO reading is one nobody said anything about: read as the weakest case and reported by dictionary name, never as the strongest."
     }
   },
   "definitions": {
@@ -251,20 +254,6 @@
             }
           ]
         },
-        "default_basis": {
-          "enum": [
-            "applied",
-            "shipped",
-            "declared",
-            "documented"
-          ],
-          "description": "How a `default` in this document is known, strongest first. `applied`: the product itself reports, or was made to show, the value it runs with when nothing sets the key. `shipped`: read from a file the distribution installs, named by `defaults_from`. `declared`: a registry in the product's own code states it, and that registry is not shown to be what the read path consults. `documented`: the product's manual states it. Measured on one component registry, 6 of 36 DECLARED defaults were not what the product applies when the key is absent — which is why the class travels with the value instead of being argued about per product.",
-          "$comment": "This entry's own basis, overriding the document's — for the handful of keys a measurement could not reach in a dictionary that otherwise measured."
-        },
-        "required": {
-          "const": true,
-          "description": "The write path REFUSES to leave this key out, so no value is in force when it is absent. Only on an observed refusal: a key that merely looks mandatory is a key whose default nobody established, which is what leaving both this and `default` out already says."
-        },
         "default_by": {
           "type": "object",
           "additionalProperties": false,
@@ -299,6 +288,40 @@
               "description": "The value in force when the deciding key is itself unset."
             }
           }
+        },
+        "prefill": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "The value the product's own UI puts in an EMPTY form. Not a default: the console prefills a field and the product applies something else when the key is absent, and publishing the first as the second is the failure this shape exists to prevent."
+        },
+        "shipped": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "The value a file the PACKAGE installs sets — which is not what the product applies when the key is absent, because the key is not absent: the shipped file sets it. The FILE is on the reading this entry's `sources.shipped` cites."
+        },
+        "absence": {
+          "enum": [
+            "refused",
+            "passed_through"
+          ],
+          "description": "What the PRODUCT does with the key absent, where that was OBSERVED and is not a value. `refused`: the write path rejects it, so no value is in force. `passed_through`: the product applies nothing at all and the absence reaches whatever consumes the value. Neither is a default nor the lack of one."
+        },
+        "sources": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/fieldSource"
+          },
+          "description": "Which reading answered for THIS entry's fields, overriding the document's. The exception, not the rule."
         }
       },
       "allOf": [
@@ -348,15 +371,29 @@
           }
         },
         {
-          "$comment": "A basis is how a DEFAULT is known, so it says nothing without one — and stamping an entry that states no default is exactly how a dictionary would look measured without having measured anything.",
+          "$comment": "A prefill is only worth carrying as the thing a default is NOT, so an entry stating one with no default is a row that claims the console's value is all there is to know.",
           "if": {
             "required": [
-              "default_basis"
+              "prefill"
             ]
           },
           "then": {
-            "required": [
-              "default"
+            "anyOf": [
+              {
+                "required": [
+                  "default"
+                ]
+              },
+              {
+                "required": [
+                  "absence"
+                ]
+              },
+              {
+                "required": [
+                  "default_by"
+                ]
+              }
             ]
           }
         }
@@ -425,42 +462,118 @@
           }
         }
       }
-    }
-  },
-  "allOf": [
-    {
-      "$comment": "`shipped` means the value was read from a file the distribution installs, so the document must say WHICH file. Without this the strongest-looking claim after `applied` would be unverifiable.",
-      "if": {
-        "properties": {
-          "defaults_basis": {
-            "const": "shipped"
-          }
-        },
-        "required": [
-          "defaults_basis"
-        ]
-      },
-      "then": {
-        "required": [
-          "defaults_from"
-        ]
-      }
     },
-    {
-      "$comment": "And the other way: a document naming the file its defaults came from, while claiming a basis that did not come from a file, states two incompatible things. Only checked when a basis is stated at all — every dictionary predating the field names its file without one.",
-      "if": {
-        "required": [
-          "defaults_from",
-          "defaults_basis"
-        ]
-      },
-      "then": {
-        "properties": {
-          "defaults_basis": {
-            "const": "shipped"
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "locator"
+      ],
+      "description": "One act of reading, described. A dictionary names its instruments once and then says, per field, which one answered — so a document whose keys come from a binary while its prose comes from a manual can state that, which a single document-level word cannot.",
+      "properties": {
+        "method": {
+          "enum": [
+            "effective",
+            "stored",
+            "behaviour",
+            "registry",
+            "source",
+            "packaged",
+            "manual",
+            "console",
+            "other"
+          ],
+          "description": "WHAT WAS DONE, carrying no order: these are not strengths, they are different acts, and a consumer that wants a ranking states its own. `effective`: the product was run with the key absent and itself reported the value it operates with. `stored`: an object was created with the key absent and read back from storage. `behaviour`: the product was made to ACT and the outcome discriminates the value. `registry`: a machine-readable declaration inside the build, read without running the setting. `source`: the source of this build, read statically. `packaged`: a file the package installs. `manual`: the product's documentation at this version. `console`: the product's own UI — form definitions, message bundles. `other`: none of the above, and requires a note."
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What was read or run, in words a reader can go and repeat: the command, the file as the package installs it, the image and version. A method alone names no document."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Free text, and the only free text in this model. On the reading rather than on an entry deliberately: a note beside a value is a place for anything at all, while a note on an instrument is bounded by having to describe that instrument."
+        },
+        "corroborated_by": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reading",
+            "compared",
+            "agreed",
+            "disagreed"
+          ],
+          "description": "What makes a `registry` reading admissible for a `default`. A registry that feeds a FORM declares what the console prefills, not what the product applies, and the two are indistinguishable from the registry alone — so the emitter must have compared it against an observing reading and say what came of that, by key.",
+          "properties": {
+            "reading": {
+              "type": "string",
+              "minLength": 1
+            },
+            "compared": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "agreed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "disagreed": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "NAMED, never counted: whether 30 of 36 makes the rest believable is the reader's judgment, and it cannot be made at all without these."
+            }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "$comment": "`other` says nothing by itself, so it must say something in words.",
+          "if": {
+            "properties": {
+              "method": {
+                "const": "other"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "note"
+            ]
+          }
+        }
+      ]
+    },
+    "fieldSource": {
+      "description": "Which reading answered for one field — a reading id, or one per language where two instruments split a field. The second form exists because `description` genuinely splits: one real dictionary's English is the product's own console text while its Japanese was borrowed from a later release, and no single instrument describes both.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "en": {
+              "type": "string",
+              "minLength": 1
+            },
+            "ja": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
     }
-  ]
+  }
 }

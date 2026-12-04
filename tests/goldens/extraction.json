@@ -554,8 +554,8 @@
   {
     "file": "tests/fixtures/projects/ansible-basic/review-sheet/metadata/nginx@1.26.yml",
     "parser": "yaml",
-    "count": 118,
-    "sha": "f5b563a7a394219c"
+    "count": 123,
+    "sha": "a2efa314662238b4"
   },
   {
     "file": "tests/fixtures/projects/ansible-basic/review-sheet/metadata/normalize-pg.ts",
@@ -566,8 +566,8 @@
   {
     "file": "tests/fixtures/projects/ansible-basic/review-sheet/metadata/postgresql@16.yml",
     "parser": "yaml",
-    "count": 1457,
-    "sha": "7e0c3da1fb7993b3"
+    "count": 1461,
+    "sha": "4d22930dd0a332e5"
   },
   {
     "file": "tests/fixtures/projects/ansible-basic/review-sheet/sheet.yml",
@@ -686,8 +686,8 @@
   {
     "file": "tests/fixtures/projects/ansible-httpd/review-sheet/metadata/httpd@2.4.yml",
     "parser": "yaml",
-    "count": 120,
-    "sha": "cc491fcb00cceb1d"
+    "count": 125,
+    "sha": "62409df3f862a32b"
   },
   {
     "file": "tests/fixtures/projects/ansible-httpd/review-sheet/sheet.yml",
@@ -788,8 +788,8 @@
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-client@26.7.0.yml",
     "parser": "yaml",
-    "count": 639,
-    "sha": "fd5b0d6d80ce1410"
+    "count": 642,
+    "sha": "739cc175bfd71780"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-defaults-26.7.0.json",
@@ -812,8 +812,8 @@
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-realm@26.7.0.yml",
     "parser": "yaml",
-    "count": 948,
-    "sha": "2e194bf3a4032255"
+    "count": 951,
+    "sha": "7d10660798a551e9"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak@26.7.0.overlay.yml",
@@ -824,8 +824,8 @@
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak@26.7.0.yml",
     "parser": "yaml",
-    "count": 1154,
-    "sha": "f364e66c15da4451"
+    "count": 1158,
+    "sha": "0f87b2b821fe579c"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/sheet.yml",

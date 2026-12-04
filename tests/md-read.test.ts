@@ -356,13 +356,13 @@ describe("a set read from the folder above it", () => {
 // A delivery is one model twice — the page it carries and the folder it is
 // written as — and the folder is read back from text alone, so a fact the text
 // does not state is gone from that reading. On an unset row the viewer
-// qualifies "the product's default applies" when the default itself was only
-// declared or documented, and without a marker the page read back out of a
+// qualifies "the product's default applies" when nothing OBSERVED the default
+// itself, and without a marker the page read back out of a
 // folder makes the same claim with the qualification missing: the two readings
 // of one document then say different things, and the parity comparison cannot
 // see it (it compares class and text, not a tooltip).
 describe("a default's basis survives the round trip", () => {
-  const model = (basis?: "applied" | "declared" | "documented"): SheetData => ({
+  const model = (basis?: "effective" | "registry" | "manual" | "console"): SheetData => ({
     metadata: { title: "t" },
     sheets: [
       {
@@ -377,7 +377,7 @@ describe("a default's basis survives the round trip", () => {
                 default: "4MB",
                 origin: "default" as const,
                 description: "Working memory",
-                ...(basis === undefined ? {} : { default_basis: basis }),
+                ...(basis === undefined ? {} : { default_method: basis }),
               },
             ],
           },
@@ -385,45 +385,51 @@ describe("a default's basis survives the round trip", () => {
       },
     ],
   });
-  const roundTrip = (basis?: "applied" | "declared" | "documented") => {
+  const roundTrip = (basis?: "effective" | "registry" | "manual" | "console") => {
     const { files } = toMarkdownSet(model(basis));
     const back = readMarkdownSet(files.map((f) => ({ path: f.path, text: f.text })));
-    const sheet = back.sheets[0] as { categories?: { params?: { key?: string; default_basis?: string }[] }[] } | undefined;
+    const sheet = back.sheets[0] as { categories?: { params?: { key?: string; default_method?: string }[] }[] } | undefined;
     return sheet?.categories?.[0]?.params?.[0];
   };
 
-  it("carries a basis the viewer says something about", () => {
-    expect(roundTrip("declared")?.default_basis).toBe("declared");
-    expect(roundTrip("documented")?.default_basis).toBe("documented");
+  it("carries a method the page says something about", () => {
+    expect(roundTrip("registry")?.default_method).toBe("registry");
+    expect(roundTrip("manual")?.default_method).toBe("manual");
+    expect(roundTrip("console")?.default_method).toBe("console");
   });
 
-  // A measured default is not marked, because the viewer says nothing extra
+  // An OBSERVED default is not marked, because no reading says anything extra
   // about one: a marker whose only reader ignores it is a fact written twice.
-  it("writes nothing for a basis that changes no reading", () => {
-    expect(roundTrip("applied")?.default_basis).toBeUndefined();
-    expect(roundTrip()?.default_basis).toBeUndefined();
+  // Neither is the UNSTAMPED case, and that one is deliberate rather than
+  // incidental: every dictionary written before `readings` existed says nothing,
+  // so a marker there lands on every unset row at once and buries the handful
+  // with something particular to say. It is said once, in the record's summary.
+  it("writes nothing for a method that changes no reading, nor for silence", () => {
+    expect(roundTrip("effective")?.default_method).toBeUndefined();
+    expect(roundTrip()?.default_method).toBeUndefined();
   });
 
   // The row still has to BE there, or the two cases above pass on a page that
   // read back as prose.
   it("reads the row back at all", () => {
-    expect(roundTrip("declared")?.key).toBe("work_mem");
+    expect(roundTrip("registry")?.key).toBe("work_mem");
   });
 
   // A row the PROJECT sets is not marked, because no reading of the document
-  // says anything about its default's basis: the page qualifies the unset row's
+  // says anything about which instrument read its default: the page qualifies
+  // the unset row's
   // tag alone. Stamping the dictionaries would otherwise put a marker nobody
   // reads into every bound row of a committed set.
   it("writes nothing on a row the project sets", () => {
-    const m = model("declared");
+    const m = model("registry");
     const p0 = m.sheets[0]!.categories![0]!.params![0]! as { origin?: string; value?: string };
     delete p0.origin;
     p0.value = "8MB";
     const { files } = toMarkdownSet(m);
     const back = readMarkdownSet(files.map((f) => ({ path: f.path, text: f.text })));
-    const sheet = back.sheets[0] as { categories?: { params?: { value?: string; default_basis?: string }[] }[] } | undefined;
+    const sheet = back.sheets[0] as { categories?: { params?: { value?: string; default_method?: string }[] }[] } | undefined;
     const row = sheet?.categories?.[0]?.params?.[0];
     expect(row?.value).toBe("8MB");
-    expect(row?.default_basis).toBeUndefined();
+    expect(row?.default_method).toBeUndefined();
   });
 });

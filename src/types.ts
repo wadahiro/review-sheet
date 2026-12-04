@@ -693,7 +693,39 @@ export type Category = {
 //
 // Not a provenance (that is who to trust for WORDING, per language) and not a
 // coverage (that is how much of the option space is listed).
-export type DefaultBasis = "applied" | "shipped" | "declared" | "documented";
+// Re-exported from the dictionary provider, which owns it: the method is a fact
+// about an instrument, and the instrument is the dictionary's.
+export type { ReadingMethod } from "./providers/dictionary.js";
+import type { ReadingMethod } from "./providers/dictionary.js";
+
+// WHETHER A DEFAULT'S CLAIM NEEDS QUALIFYING on a sheet — the one definition,
+// because the method enum is deliberately UNORDERED (see ReadingMethod) and a
+// consumer that wants a ranking has to state its own. This is the sheet's: did
+// anything OBSERVE the product, or read a file the package installs?
+//
+// `undefined` qualifies, and that direction is load-bearing: a dictionary that
+// says nothing about how its defaults were read must not render as the
+// strongest case, which is the shape of the failure this all came from.
+// The methods that OBSERVED the thing they report: the product was run, an
+// object was written and read back, the product was made to act, or the file
+// the package installs was read. A default read this way needs no qualifying.
+export type ObservedMethod = "effective" | "stored" | "behaviour" | "packaged";
+const OBSERVED: ObservedMethod[] = ["effective", "stored", "behaviour", "packaged"];
+
+// Every other method, plus the case nobody stated — which is a case of its own
+// and NOT folded into `manual`: an unstamped dictionary and a manual-sourced
+// one must stay distinguishable, or the report that names the unstamped ones
+// has nothing to key on, and the unstamped one reads as the stronger claim.
+export type QualifyingMethod = Exclude<ReadingMethod, ObservedMethod> | "unstated";
+
+// WHICH qualification a default's claim needs on a sheet, or undefined when it
+// needs none — the one definition, because the method enum is deliberately
+// UNORDERED (see ReadingMethod) and a consumer that wants a ranking has to
+// state its own. This is the sheet's: did anything OBSERVE the product?
+export function qualifyingMethod(method: ReadingMethod | undefined): QualifyingMethod | undefined {
+  if (method === undefined) return "unstated";
+  return OBSERVED.includes(method as ObservedMethod) ? undefined : (method as QualifyingMethod);
+}
 
 export type ParameterBase = {
   // IDENTITY. verify/apply resolve a row by it, every review target names it,
@@ -746,14 +778,17 @@ export type ParameterBase = {
   // supplied it rather than the product's documentation — see
   // DictionaryDoc.defaults_from. Display only.
   default_from?: string;
-  // How strongly this row's `default` is known — see DefaultBasis. Filled by
-  // enrich from the same dictionary entry that supplied the default, and read
-  // by the test plan, which cannot otherwise tell a value measured on a running
-  // product from one a manual states. ABSENT means nobody stated it, which is
-  // deliberately not the same as `documented`: an unstamped dictionary and a
-  // manual-sourced one must stay distinguishable, or the report that names the
-  // unstamped ones has nothing to key on.
-  default_basis?: DefaultBasis;
+  // WHICH INSTRUMENT read this row's `default` — see ReadingMethod. Filled by
+  // enrich from the reading the dictionary's own `sources.default` cites, and
+  // read by the test plan, which cannot otherwise tell a value measured on a
+  // running product from one a manual states.
+  //
+  // ABSENT means nobody stated it, and that is deliberately not `manual`: an
+  // unstamped dictionary and a manual-sourced one must stay distinguishable, or
+  // the report that names the unstamped ones has nothing to key on. Every
+  // consumer reads absence through `qualifyingMethod`, never by
+  // comparing to a value.
+  default_method?: ReadingMethod;
   // One control of the product's own UI whose value is a TUPLE over several
   // rows — Keycloak's brute force setting is a four-way choice the API stores
   // as three fields, and no one of them carries the choice: `permanentLockout:

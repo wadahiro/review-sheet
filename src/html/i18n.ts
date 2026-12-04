@@ -1,3 +1,4 @@
+import type { QualifyingMethod } from "../types.js";
 // i18n message definitions for browser-side UI
 
 export type Lang = "ja" | "en";
@@ -218,7 +219,11 @@ type Messages = {
   // own that every row would carry. Nothing is appended for a measured or
   // shipped default, nor for one whose basis the dictionary never stated — see
   // judge.ts for why the unstated case is counted once instead.
-  originDefaultBasis: Record<"declared" | "documented", string>;
+  // One tail per way a default can fall short of having been OBSERVED, plus
+  // the case nobody stated — keyed off QualifyingMethod so a method added to
+  // the enum fails to COMPILE here rather than quietly rendering no
+  // qualification, which is the direction that goes wrong silently.
+  originDefaultBasis: Record<QualifyingMethod, string>;
   // One control of the product's UI whose value is a tuple over several rows.
   // `compositeUnmatched` is what a combination the product's own screen cannot
   // produce reads as — never the nearest choice, which would be the sheet
@@ -438,8 +443,12 @@ const ja: Messages = {
   compositeWrites: (keys: string[]) => `${keys.join(" / ")} を設定`,
   originDefaultTip: "この構成では設定していない（効いている値は製品のデフォルト値）",
   originDefaultBasis: {
-    declared: "。ただしそのデフォルト値は製品コード内の宣言に基づくもので、稼働中の製品で検証したものではない",
-    documented: "。ただしそのデフォルト値は製品のドキュメント記載に基づくもので、稼働中の製品で検証したものではない",
+    registry: "。ただしそのデフォルト値は製品内の宣言を読んだもので、未設定時に実際に適用される値として検証したものではない",
+    source: "。ただしそのデフォルト値はソースを静的に読んだもので、稼働中の製品で検証したものではない",
+    manual: "。ただしそのデフォルト値は製品のドキュメント記載に基づくもので、稼働中の製品で検証したものではない",
+    console: "。ただしそのデフォルト値は製品の画面が空のフォームに表示する値で、未設定時に適用される値ではない",
+    other: "。ただしそのデフォルト値の出どころは分類外",
+    unstated: "。ただしそのデフォルト値をどう調べたものなのか、辞書に記載がない",
   },
   asInstalled: "インストール時",
   originBaselineDisabled: "無効化",
@@ -616,8 +625,12 @@ const en: Messages = {
   compositeWrites: (keys: string[]) => `writes ${keys.join(" / ")}`,
   originDefaultTip: "Not set here — the value in effect is the product's own default",
   originDefaultBasis: {
-    declared: ". That default is declared in the product's code, not verified on a running product",
-    documented: ". That default is what the product's documentation states, not verified on a running product",
+    registry: ". That default was read from a declaration inside the product, not verified as the value it applies when the key is absent",
+    source: ". That default was read statically from the source, not verified on a running product",
+    manual: ". That default is what the product's documentation states, not verified on a running product",
+    console: ". That default is what the product's own screen puts in an empty form, which is not what it applies when the key is absent",
+    other: ". Where that default came from is none of the above",
+    unstated: ". The dictionary does not say how that default was established",
   },
   asInstalled: "As installed",
   originBaselineDisabled: "not present",

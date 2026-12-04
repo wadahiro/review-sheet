@@ -19,7 +19,7 @@
 // for the part a project writes, which is the part nothing can derive.
 
 import { pickLang } from "./types.js";
-import type { CoveredBy, DefaultBasis, FunctionalItem, LangText, OutOfScope, ParameterSheetInput, Parameter, Sheet, SheetGroup, TestDeclaration } from "./types.js";
+import type { CoveredBy, ReadingMethod, FunctionalItem, LangText, OutOfScope, ParameterSheetInput, Parameter, Sheet, SheetGroup, TestDeclaration } from "./types.js";
 
 export type { TestDeclaration, FunctionalItem };
 
@@ -84,7 +84,7 @@ export type TestItem = {
   // VALUE is, and they are different projections (parser.ts's Entry).
   address?: string;
   // HOW STRONGLY the default this item expects is known — carried from the row
-  // (types.ts's `default_basis`) for `default-in-force` items only, because it
+  // (types.ts's `default_method`) for `default-in-force` items only, because it
   // is the only kind whose verdict rests on a default at all.
   //
   // On the ITEM rather than looked up later, because a plan is a file that
@@ -92,7 +92,7 @@ export type TestItem = {
   // model, let alone the dictionaries it was built from. Absent means nobody
   // stated it, which the judge words differently from `documented` — an
   // unstamped dictionary and a manual-sourced one are different facts.
-  basis?: DefaultBasis;
+  basis?: ReadingMethod;
 };
 
 // What kind of claim this item checks.
@@ -470,7 +470,7 @@ export function buildTestPlan(input: ParameterSheetInput): { plan: TestPlan; rep
             ? {}
             : { control: { label: row.p.composite.control, of: row.p.composite.of, modes: row.p.composite.modes } }),
           ...(addressOf(row.p) === undefined ? {} : { address: addressOf(row.p)! }),
-          ...(kind === "default-in-force" && row.p.default_basis !== undefined ? { basis: row.p.default_basis } : {}),
+          ...(kind === "default-in-force" && row.p.default_method !== undefined ? { basis: row.p.default_method } : {}),
           ...(row.p.secret === true ? { quiet: true as const } : expected === undefined ? {} : { expected }),
         });
       }

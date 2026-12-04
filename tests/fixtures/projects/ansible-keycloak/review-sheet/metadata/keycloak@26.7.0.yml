@@ -9,7 +9,14 @@ product: keycloak
 version: 26.7.0
 provenance: extracted
 coverage: full
-generated_by: keycloak-config-extractor skill (scripts/extract.sh --server) — PropertyMappers registry in quay.io/keycloak/keycloak:26.7.0
+readings:
+  mappers:
+    method: registry
+    locator: "keycloak-config-extractor skill (scripts/extract.sh --server) \u2014 PropertyMappers registry in quay.io/keycloak/keycloak:26.7.0"
+sources:
+  description: mappers
+  scope: mappers
+  group: mappers
 docs_url: https://www.keycloak.org/server/all-config
 parameters:
   bootstrap-admin-client-id:

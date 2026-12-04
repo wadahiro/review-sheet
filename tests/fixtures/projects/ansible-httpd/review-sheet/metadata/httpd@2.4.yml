@@ -13,7 +13,15 @@ provenance:
   en: official     # transcribed from httpd.apache.org/docs/2.4
   ja: community     # this repo's own translation — Apache publishes no Japanese docs
 coverage: partial
-generated_by: "manual transcription of httpd.apache.org/docs/2.4"
+readings:
+  docs:
+    method: manual
+    locator: "manual transcription of httpd.apache.org/docs/2.4"
+sources:
+  default: docs
+  description: docs
+  type: docs
+  scope: docs
 docs_url: https://httpd.apache.org/docs/2.4/
 parameters:
   Include:

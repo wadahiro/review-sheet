@@ -83,8 +83,8 @@ describe("resolveMetadata", () => {
       entry: { description: "Listen port" },
       method: "exact" as const,
       // Stated, not omitted: Binding requires both — see bind.ts.
-      defaultsFrom: undefined,
-      defaultsBasis: undefined,
+      defaultReading: undefined,
+      shippedReading: undefined,
     };
     const seenBindings: (Binding | undefined)[] = [];
     const high: MetadataProvider = {

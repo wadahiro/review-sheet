@@ -18,7 +18,7 @@
 
 import { inZone, dateIn } from "./instant.js";
 import type { LangText } from "./types.js";
-import { pickLang } from "./types.js";
+import { pickLang, qualifyingMethod } from "./types.js";
 import type { FunctionalTestItem, TestItem, TestPlan, TestUnit } from "./testplan.js";
 import type { TestResult, TestResults } from "./testresults.js";
 import { foldByTarget } from "./testresults.js";
@@ -554,7 +554,11 @@ export function renderTestDoc(
       // than the answers, because the question is about the plan's claims and
       // is the same whether a row was answered yet.
       const inForce = defaults.filter((i) => i.kind === "default-in-force");
-      const weak = inForce.filter((i) => i.basis === "declared" || i.basis === "documented").length;
+      // "Weak" is every way a default can fall short of having been OBSERVED,
+      // and the unstamped case is counted apart from the rest: "nobody said how
+      // this was read" is a different sentence to a reader than "a manual said
+      // so", and it is the one a dictionary can be fixed to stop saying.
+      const weak = inForce.filter((i) => i.basis !== undefined && qualifyingMethod(i.basis) !== undefined).length;
       const unstated = inForce.filter((i) => i.basis === undefined).length;
       if (weak + unstated > 0) summaryBlock.push("", t.defaultsBasis(weak, unstated));
     }

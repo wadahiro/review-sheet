@@ -109,48 +109,78 @@ describe("merging two readings of one product", () => {
 //
 // This merge exists because one product answers two questions through two
 // channels: the product itself says what a setting defaults to, its
-// documentation says what it means. Those two channels are also two different
-// STRENGTHS of evidence — the whole point of `defaults_basis` — and the
-// merged document can only carry one at the top. The document-level field is
-// therefore not inherited, exactly as `coverage` is not, and every entry whose
-// default came from the second reading carries that reading's basis itself.
+// documentation says what it means. Those two channels are two different
+// INSTRUMENTS, which is what `readings` is for — and this function is the one
+// place in the tool where two readings of one product meet, so BOTH travel into
+// the merged document and every field taken from the second says so.
 //
-// Without this, merging a `pg_settings` dump (applied) with a man page
-// (documented) labelled the man page's defaults as measured, or the reverse —
-// and the sheet shows a weak default wearing a strong one's appearance, which
-// is the exact failure the basis field was added to remove.
-describe("the strength of a default, through a merge", () => {
-  const applied = (): DictionaryDoc => ({
+// The document-level `sources` is not inherited, exactly as `coverage` is not.
+// Without that, merging a `pg_settings` dump with a man page credited the man
+// page's defaults to the dump, or the reverse — and the sheet shows a reading
+// wearing another's appearance, which is the failure all of this removes.
+describe("which instrument answered, through a merge", () => {
+  const ran = (): DictionaryDoc => ({
     product: "p",
     version: "1",
-    defaults_basis: "applied",
+    readings: { run: { method: "effective", locator: "ran it" } },
+    sources: { default: "run" },
     parameters: { a: { default: "1" }, b: { description: { en: "B" } } },
   });
-  const documented = (): DictionaryDoc => ({
+  const read = (): DictionaryDoc => ({
     product: "p",
     version: "1",
-    defaults_basis: "documented",
+    readings: { book: { method: "manual", locator: "the manual" } },
+    sources: { default: "book", description: "book" },
     parameters: { b: { default: "2", description: { en: "B" } }, c: { default: "3" } },
   });
 
-  it("credits a default the other reading supplied to that reading", () => {
-    const { doc } = mergeDictionaries(applied(), documented());
-    expect(doc.defaults_basis).toBe("applied");
+  it("credits a field the other reading supplied to that reading", () => {
+    const { doc } = mergeDictionaries(ran(), read());
+    // Both instruments travel, under the ids they were declared with.
+    expect(doc.readings!.run!.method).toBe("effective");
+    expect(doc.readings!.book!.method).toBe("manual");
+    // The document still credits the FIRST reading, which names it.
+    expect(doc.sources).toEqual({ default: "run" });
     // …filled into an entry the first reading already had
     expect(doc.parameters.b!.default).toBe("2");
-    expect(doc.parameters.b!.default_basis).toBe("documented");
+    expect(doc.parameters.b!.sources!.default).toBe("book");
     // …and in an entry only the second reading has
-    expect(doc.parameters.c!.default_basis).toBe("documented");
+    expect(doc.parameters.c!.sources!.default).toBe("book");
     // The first reading's own default needs no override.
-    expect(doc.parameters.a!.default_basis).toBeUndefined();
+    expect(doc.parameters.a!.sources).toBeUndefined();
   });
 
-  it("never inherits the document-level basis from the second reading", () => {
-    const first = applied();
-    delete first.defaults_basis;
-    const { doc } = mergeDictionaries(first, documented());
-    expect(doc.defaults_basis).toBeUndefined();
+  it("never inherits the document-level credit from the second reading", () => {
+    const first = ran();
+    delete first.sources;
+    const { doc } = mergeDictionaries(first, read());
+    expect(doc.sources).toBeUndefined();
     // …and the entries the second reading answered for still say so.
-    expect(doc.parameters.c!.default_basis).toBe("documented");
+    expect(doc.parameters.c!.sources!.default).toBe("book");
+  });
+
+  // Two readings of one product plausibly both call theirs `manpage`, so the
+  // ids are kept where free and suffixed where they collide — deterministically,
+  // because a credit that silently pointed at the OTHER document's instrument
+  // would be the same wrong claim one layer in.
+  it("keeps both instruments when the two documents name theirs alike", () => {
+    const a: DictionaryDoc = {
+      product: "p",
+      version: "1",
+      readings: { src: { method: "effective", locator: "ran it" } },
+      sources: { default: "src" },
+      parameters: { a: { default: "1" } },
+    };
+    const b: DictionaryDoc = {
+      product: "p",
+      version: "1",
+      readings: { src: { method: "manual", locator: "the manual" } },
+      sources: { default: "src" },
+      parameters: { c: { default: "3" } },
+    };
+    const { doc } = mergeDictionaries(a, b);
+    expect(doc.readings!.src!.method).toBe("effective");
+    expect(doc.readings!["src:2"]!.method).toBe("manual");
+    expect(doc.parameters.c!.sources!.default).toBe("src:2");
   });
 });

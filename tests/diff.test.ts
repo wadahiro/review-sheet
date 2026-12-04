@@ -330,11 +330,11 @@ describe("diffSheets — what kind of change", () => {
   // re-extraction moves thousands of entries at once, and reported as a product
   // fact it would bury whatever genuinely moved beside it.
   it("separates a stronger reading of the same default from the product's own facts", () => {
-    const from = sheets([{ key: "k", value: "1", default: "0", default_basis: "documented" as const }]);
-    const to = sheets([{ key: "k", value: "1", default: "0", default_basis: "applied" as const }]);
+    const from = sheets([{ key: "k", value: "1", default: "0", default_method: "manual" as const }]);
+    const to = sheets([{ key: "k", value: "1", default: "0", default_method: "effective" as const }]);
     const r = diffSheets(from, to);
     const p = r.sheets[0].categories[0].params[0];
-    expect(p.changed).toEqual(["basis"]);
+    expect(p.changed).toEqual(["method"]);
     // Neither of the two buckets it would otherwise have fallen into.
     expect(p.changed).not.toContain("spec");
     expect(r.summary.docOnly).toBe(0);
@@ -342,28 +342,28 @@ describe("diffSheets — what kind of change", () => {
     // its own: `changed` still counts it (a consumer that knew only that field
     // reads the number it always did), and a reader signing off on an upgrade
     // takes this one out.
-    expect(r.summary).toMatchObject({ changed: 1, basisOnly: 1 });
+    expect(r.summary).toMatchObject({ changed: 1, methodOnly: 1 });
   });
 
   // Reworded prose beside it is the same event — a dictionary re-extracted —
   // so the row stays subtractable rather than becoming a mixed finding.
   it("keeps it subtractable when the re-extraction reworded the prose too", () => {
-    const from = sheets([{ key: "k", value: "1", default: "0", default_basis: "documented" as const, description: { en: "was" } }]);
-    const to = sheets([{ key: "k", value: "1", default: "0", default_basis: "applied" as const, description: { en: "is" } }]);
-    expect(diffSheets(from, to).summary).toMatchObject({ changed: 1, basisOnly: 1, docOnly: 0 });
+    const from = sheets([{ key: "k", value: "1", default: "0", default_method: "manual" as const, description: { en: "was" } }]);
+    const to = sheets([{ key: "k", value: "1", default: "0", default_method: "effective" as const, description: { en: "is" } }]);
+    expect(diffSheets(from, to).summary).toMatchObject({ changed: 1, methodOnly: 1, docOnly: 0 });
   });
 
   // …but a value that moved is a finding, whatever else the row carries.
   it("stops being subtractable the moment something real moved with it", () => {
-    const from = sheets([{ key: "k", value: "1", default: "0", default_basis: "documented" as const }]);
-    const to = sheets([{ key: "k", value: "2", default: "0", default_basis: "applied" as const }]);
+    const from = sheets([{ key: "k", value: "1", default: "0", default_method: "manual" as const }]);
+    const to = sheets([{ key: "k", value: "2", default: "0", default_method: "effective" as const }]);
     const r = diffSheets(from, to);
-    expect(r.sheets[0].categories[0].params[0].changed).toEqual(["value", "basis"]);
-    expect(r.summary).toMatchObject({ changed: 1, basisOnly: 0 });
+    expect(r.sheets[0].categories[0].params[0].changed).toEqual(["value", "method"]);
+    expect(r.summary).toMatchObject({ changed: 1, methodOnly: 0 });
   });
 
   it("says nothing of the kind when the basis held still", () => {
-    const same = { key: "k", value: "1", default: "0", default_basis: "applied" as const };
+    const same = { key: "k", value: "1", default: "0", default_method: "effective" as const };
     expect(diffSheets(sheets([same]), sheets([same])).sheets[0].categories[0].params[0].changed).toEqual([]);
   });
 

@@ -29,8 +29,7 @@
 import { parseSteps } from "./structural.js";
 import { makeKeyTransformer, type KeyTransformer, type KeyTransformStep } from "./keytransform.js";
 import type { DictionaryBinding, LangProvenance } from "./metadata.js";
-import { findDictionary, resolveVariantDefaults, type DictionaryDoc, type DictionaryParam } from "./providers/dictionary.js";
-import type { DefaultBasis } from "./types.js";
+import { findDictionary, readingFor, resolveVariantDefaults, type DictionaryDoc, type DictionaryParam, type Reading } from "./providers/dictionary.js";
 
 // How a key ended up bound, in the order bindKey() tries them:
 //   alias      - the project's own `dict_key` declaration, matched verbatim.
@@ -137,25 +136,26 @@ export type Binding = {
   // re-loading or re-searching the document itself — bindKey() already had
   // it in hand while resolving.
   docProvenance?: LangProvenance;
-  // Where the binding document's defaults were read, when a distribution's
-  // shipped file supplied them — see DictionaryDoc.defaults_from. Carried on
-  // the binding for the same reason `docProvenance` is: it is a fact about the
-  // document a row bound to, and the row is where it has to be readable.
+  // THE READING that answered for this entry's default — resolved once, here,
+  // by providers/dictionary.ts's `readingFor` over the entry's own
+  // `sources.default` layered on the document's. Carried on the binding for the
+  // same reason `docProvenance` is: it is a fact about the document a row bound
+  // to, and the row is where it has to be readable.
   //
-  // The two document-level fields below are REQUIRED-WITH-UNDEFINED rather than
-  // optional, which is the only mechanical guard there is here: FOUR places
-  // build a Binding (this function, materialize's docBinding, enrich's own
-  // standalone pass, and the dictionary catalog), and a document fact added to
-  // one of them is simply absent from rows built by the other three — which is
-  // how `defaults_from` came to work on authored rows and be missing from every
-  // materialized one and from the whole catalog. Optional means a constructor
-  // that forgets a field still compiles; this way the compiler names it.
-  defaultsFrom: string | undefined;
-  // The binding document's own basis for its defaults — see
-  // DictionaryDoc.defaults_basis. Carried for the same reason as the two
-  // fields above, and resolved against the entry's own by the dictionary
-  // metadata provider, so that precedence lives in exactly one place.
-  defaultsBasis: DefaultBasis | undefined;
+  // REQUIRED-WITH-UNDEFINED rather than optional, which is the only mechanical
+  // guard there is here: FOUR places build a Binding (this function,
+  // materialize's docBinding, enrich's own standalone pass, and the dictionary
+  // catalog), and a document fact added to one of them is simply absent from
+  // rows built by the other three — which is how the old `defaults_from` came
+  // to work on authored rows and be missing from every materialized one and
+  // from the whole catalog. Optional means a constructor that forgets a field
+  // still compiles; this way the compiler names it.
+  defaultReading: Reading | undefined;
+  // The reading for the SHIPPED value, where the entry has one. A second field
+  // and not a second use of the one above, because they answer different
+  // questions and a document routinely has both: a package's file states one,
+  // the product's own documentation the other.
+  shippedReading: Reading | undefined;
 };
 
 export type BindMatch = { product: string; version: string; dictKey: string };
@@ -497,8 +497,8 @@ export function bindKey(key: string, dictKey: ProjectDictKey, sources: readonly 
         // dictionary metadata provider is what resolves the text.
         ...(source.binding.lang === undefined ? {} : { lang: source.binding.lang }),
         docProvenance: source.doc.provenance,
-        defaultsFrom: source.doc.defaults_from,
-        defaultsBasis: source.doc.defaults_basis,
+        defaultReading: readingFor(source.doc, source.doc.parameters[dictKeyHit], "default"),
+        shippedReading: readingFor(source.doc, source.doc.parameters[dictKeyHit], "shipped"),
       };
     }
     return ambiguousError(key, method, unique);

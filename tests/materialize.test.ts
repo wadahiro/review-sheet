@@ -334,7 +334,7 @@ describe("materialize", () => {
         unknownGroups: [],
         noDefault: 0, // every DICT_YAML entry declares a default
         noDefaultKeys: [],
-        requiredKeys: [], // …and none of them says it must be set
+        absenceKeys: [], // …and nothing was observed about any of their absences
         defaultByKeys: [], // …nor that its default depends on another
       },
     ]);
@@ -546,7 +546,11 @@ parameters:
     group: Connections
   bind_credential:
     description: { en: The password the product binds with }
-    required: true
+    absence: refused
+    group: Connections
+  read_timeout:
+    description: { en: "How long to wait; nothing waits by default" }
+    absence: passed_through
     group: Connections
   vendor:
     description: { en: Which directory product this is }
@@ -569,7 +573,10 @@ parameters:
     it("counts and names them apart from the entries nobody recorded a default for", () => {
       const { materializeReports } = assembleSheetsWithReport(sheetInputs(["db_max_conn"]), statedOpts());
       const [report] = materializeReports;
-      expect(report.requiredKeys).toEqual(["bind_credential"]);
+      // Both OBSERVED outcomes, each saying which it is: "the product will not
+      // start" and "nothing is applied at all" are different findings, and a
+      // report that merged them would say neither.
+      expect(report.absenceKeys).toEqual(["bind_credential (refused)", "read_timeout (passed_through)"]);
       expect(report.defaultByKeys).toEqual(["search_scope"]);
       // …and the plain case keeps its own number, unchanged.
       expect(report.noDefault).toBe(1);
@@ -584,7 +591,7 @@ parameters:
         statedOpts({ includeNoDefault: true })
       );
       const [report] = materializeReports;
-      expect(report.requiredKeys).toEqual(["bind_credential"]);
+      expect(report.absenceKeys).toEqual(["bind_credential (refused)", "read_timeout (passed_through)"]);
       expect(report.defaultByKeys).toEqual(["search_scope"]);
       expect(report.noDefault).toBe(0);
     });

@@ -23,7 +23,7 @@
 //
 // Pure: it merges documents, it does not read or write them.
 
-import type { DictionaryDoc, DictionaryParam } from "./providers/dictionary.js";
+import type { DictionaryDoc, DictionaryParam, Reading, FieldSource } from "./providers/dictionary.js";
 import { normalizeKey } from "./bind.js";
 
 export type MergeReport = {
@@ -98,9 +98,32 @@ export function mergeDictionaries(
   // which channel names the settings by the order it passes them — the config
   // file's own spelling is what a reviewer reads, and only the caller knows
   // which reading has it.
-  // The second reading's own basis, which an entry it supplies a default for
-  // keeps. Resolved once: it is a document-level fact.
-  const secondBasis = second.defaults_basis;
+  // BOTH readings' instruments travel into the merged document — that is what
+  // `readings` is for, and this function is the one place in the tool where two
+  // readings of one product meet. The second document's ids are kept where they
+  // are free and suffixed where they collide, deterministically, because two
+  // readings of one product plausibly both call theirs `manpage`.
+  const readings: Record<string, Reading> = { ...(first.readings ?? {}) };
+  const secondId = new Map<string, string>();
+  for (const [id, r] of Object.entries(second.readings ?? {})) {
+    let use = id;
+    for (let n = 2; readings[use] !== undefined; n++) use = `${id}:${n}`;
+    readings[use] = r;
+    secondId.set(id, use);
+  }
+  // Which of the second document's readings answered for a field, under the id
+  // it travels as. An entry the second reading supplies has to carry this
+  // itself: the merged document is named by the FIRST reading, so a default
+  // left uncredited would be read as established the first reading's way.
+  const secondSource = (entry: DictionaryParam | undefined, field: string): FieldSource | undefined => {
+    const src = entry?.sources?.[field] ?? second.sources?.[field];
+    if (src === undefined) return undefined;
+    if (typeof src === "string") return secondId.get(src) ?? src;
+    return {
+      ...(src.en === undefined ? {} : { en: secondId.get(src.en) ?? src.en }),
+      ...(src.ja === undefined ? {} : { ja: secondId.get(src.ja) ?? src.ja }),
+    };
+  };
   const takenFromSecond = new Set<string>();
   const out: Record<string, DictionaryParam> = {};
   const conflicts: string[] = [];
@@ -134,14 +157,15 @@ export function mergeDictionaries(
         merged ??= { ...a };
         (merged as Record<string, unknown>)[field] = bv;
         report.filled[field] = (report.filled[field] ?? 0) + 1;
-        // A DEFAULT taken from the second reading was established the second
-        // reading's way, and the merged document can only carry one
-        // document-level basis. Stamped on the entry — the override the field
-        // exists for — so the strength of this value survives the merge
-        // instead of being read off whichever reading named the document.
-        if (field === "default" && b!.default_basis === undefined) {
-          const basis = secondBasis;
-          if (basis !== undefined) (merged as DictionaryParam).default_basis = basis;
+        // A field taken from the second reading was read the second reading's
+        // way, so the entry says which instrument answered for it — the
+        // override `sources` exists for. Every field, not just `default`: a
+        // description from a man page and a default from a running daemon are
+        // two credits on one entry, which is the whole shape here.
+        const src = secondSource(b, String(field));
+        if (src !== undefined) {
+          const e = merged as DictionaryParam;
+          e.sources = { ...(e.sources ?? {}), [String(field)]: src };
         }
       } else if (!same(av, bv)) {
         conflicts.push(`  ${key}.${String(field)}: ${JSON.stringify(av)} vs ${JSON.stringify(bv)}`);
@@ -156,10 +180,15 @@ export function mergeDictionaries(
     // Same rule, for an entry the second reading supplied whole: the merged
     // document is named by the FIRST reading, so without this the value would
     // be read as established the first reading's way.
-    out[key] =
-      only.default !== undefined && only.default_basis === undefined && secondBasis !== undefined
-        ? { ...only, default_basis: secondBasis }
-        : only;
+    // Same rule for a whole entry: every field it carries was read the second
+    // reading's way, so each one that the second document credits is credited
+    // here under the id it travels as.
+    const credits: Record<string, FieldSource> = {};
+    for (const field of Object.keys(only)) {
+      const src = secondSource(only, field);
+      if (src !== undefined) credits[field] = src;
+    }
+    out[key] = Object.keys(credits).length > 0 ? { ...only, sources: { ...credits, ...(only.sources ?? {}) } } : only;
   }
   if (ambiguous.length > 0) {
     throw new DictionaryMergeError(
@@ -195,13 +224,14 @@ export function mergeDictionaries(
   // carry a claim of its own.)
   if (first.coverage === undefined) delete (doc as { coverage?: unknown }).coverage;
   else doc.coverage = first.coverage;
-  // `defaults_basis` is the first reading's alone, for the same reason and with
-  // the same trap: spreading `first` over `second` is not enough, because a
-  // `first` that states no basis has no key to override with and would inherit
-  // the second's — labelling a documentation reading's defaults as measured, or
-  // the reverse. The entries the second reading supplied carry their own basis
-  // (above), so nothing is lost by refusing to inherit it here.
-  if (first.defaults_basis === undefined) delete (doc as { defaults_basis?: unknown }).defaults_basis;
-  else doc.defaults_basis = first.defaults_basis;
+  // The document-level `sources` is the FIRST reading's alone, for the same
+  // reason and with the same trap: spreading `first` over `second` is not
+  // enough, because a `first` that credits nothing has no key to override with
+  // and would inherit the second's — crediting a documentation reading's
+  // defaults to a running daemon, or the reverse. The entries the second
+  // reading supplied carry their own credits (above), so nothing is lost.
+  doc.readings = readings;
+  if (first.sources === undefined) delete (doc as { sources?: unknown }).sources;
+  else doc.sources = first.sources;
   return { doc, report };
 }

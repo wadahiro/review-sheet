@@ -1,8 +1,8 @@
-// THE BASIS, FROM THE DICTIONARY TO THE RECORD.
+// WHICH INSTRUMENT READ A DEFAULT, FROM THE DICTIONARY TO THE RECORD.
 //
-// `default` says what is in force when nobody sets the key; `default_basis`
-// says how strongly that is known (types.ts's DefaultBasis). The claim is only
-// worth what the evidence behind it is worth, and for as long as one field
+// `default` says what is in force when nobody sets the key; `default_method`
+// says what was DONE to find that out (types.ts's ReadingMethod). The claim is
+// only worth what the reading behind it is worth, and for as long as one field
 // carried both, a value measured on a running product and a value copied out of
 // a manual were the same cell on the sheet — measured on one product's own
 // component registry, 6 of 36 declared defaults were not what it applies.
@@ -24,12 +24,34 @@ beforeEach(stubNonBuiltInProviders);
 
 const CONF = "/etc/demodb/demodb.conf";
 
-const dict = (docBasis: string, entryBasis = ""): string => `
+// The instruments a case needs, by the id it cites them under. Only the ones
+// CITED are declared: a reading nothing cites is refused by the loader, and
+// rightly — it is an instrument nobody used.
+const READING: Record<string, string> = {
+  run: `  run: { method: effective, locator: "\`demodb --dump\` on demodb-1" }`,
+  pkg: `  pkg: { method: packaged, locator: "/etc/demodb/demodb.conf as the package installs it" }`,
+  book: `  book: { method: manual, locator: "the demodb manual at 1" }`,
+  // A registry reading is admissible for a default only with corroboration, so
+  // it brings the observing reading it was checked against with it — which is
+  // why this one declares two.
+  reg: `  reg:
+    method: registry
+    locator: "the option registry inside demodb-1"
+    corroborated_by: { reading: run, compared: 3, agreed: 3, disagreed: [] }
+  run: { method: effective, locator: "\`demodb --dump\` on demodb-1" }`,
+};
+
+// `which` is the reading ids the document cites, in a `sources:` block; the
+// whole dictionary is then assembled so that exactly those are declared.
+const dict = (docBasis: string, entryBasis = ""): string => {
+  const ids = Object.keys(READING).filter((id) => (docBasis + entryBasis).includes(id));
+  const readings = ids.length === 0 ? "" : `readings:\n${ids.map((id) => READING[id]).join("\n")}\n`;
+  return `
 product: demodb
 version: "1"
 provenance: extracted
 coverage: full
-${docBasis}
+${readings}${docBasis}
 parameters:
   max_conn:
     description: { en: Maximum connections }
@@ -45,6 +67,7 @@ parameters:
     group: Connections
 ${entryBasis}
 `;
+};
 
 const model = (docBasis: string, entryBasis = ""): ParameterSheetInput => {
   const files: Record<string, string> = {
@@ -105,13 +128,13 @@ const verdict = (input: ParameterSheetInput, key: string) =>
 
 describe("from the dictionary to the row", () => {
   it("fills the document's basis onto every materialized row", () => {
-    expect(rowOf(model("defaults_basis: applied"), "work_mem")!.default_basis).toBe("applied");
+    expect(rowOf(model("sources: { default: run }"), "work_mem")!.default_method).toBe("effective");
   });
 
   it("lets an entry override it, which is what a partly-measured dictionary needs", () => {
-    const m = model("defaults_basis: applied", "    default_basis: declared");
-    expect(rowOf(m, "work_mem")!.default_basis).toBe("applied");
-    expect(rowOf(m, "shared_buffers")!.default_basis).toBe("declared");
+    const m = model("sources: { default: run }", "    sources: { default: book }");
+    expect(rowOf(m, "work_mem")!.default_method).toBe("effective");
+    expect(rowOf(m, "shared_buffers")!.default_method).toBe("manual");
   });
 
   // TWO paths build a binding: `bindKey` matches a project key to an entry,
@@ -120,11 +143,11 @@ describe("from the dictionary to the row", () => {
   // `defaults_from` came to be missing on every materialized row while working
   // perfectly on the authored ones beside them.
   it("fills it onto a row the project sets, which binds by key", () => {
-    const m = model("defaults_basis: applied");
+    const m = model("sources: { default: run }");
     const authored = rowOf(m, "db_max_conn")!;
     expect(authored.value).toBe("200");
     expect(authored.default).toBe("100");
-    expect(authored.default_basis).toBe("applied");
+    expect(authored.default_method).toBe("effective");
   });
 
   // The bug this constructor was extracted over, pinned: `defaults_from` names
@@ -133,13 +156,18 @@ describe("from the dictionary to the row", () => {
   // rows while being dropped from every materialized one — which is where a
   // full-inventory dictionary's rows come from in the first place.
   it("carries the file a shipped default was read from onto a materialized row", () => {
-    const m = model("defaults_basis: shipped\ndefaults_from: /etc/demodb/demodb.conf");
-    expect(rowOf(m, "work_mem")!.default_from).toBe("/etc/demodb/demodb.conf");
-    expect(rowOf(m, "db_max_conn")!.default_from).toBe("/etc/demodb/demodb.conf");
+    const m = model("sources: { default: pkg }");
+    const file = "/etc/demodb/demodb.conf as the package installs it";
+    expect(rowOf(m, "work_mem")!.default_from).toBe(file);
+    expect(rowOf(m, "db_max_conn")!.default_from).toBe(file);
+    // …and ONLY from a packaged reading: every other locator is a command or a
+    // document, which the method itself already says, so putting it in this
+    // field would make the sheet claim a file that is not one.
+    expect(rowOf(model("sources: { default: run }"), "work_mem")!.default_from).toBeUndefined();
   });
 
   it("leaves the row saying nothing when the dictionary says nothing", () => {
-    expect(rowOf(model(""), "work_mem")!.default_basis).toBeUndefined();
+    expect(rowOf(model(""), "work_mem")!.default_method).toBeUndefined();
   });
 });
 
@@ -148,36 +176,36 @@ describe("onto the plan, which travels without the model", () => {
     buildTestPlan(input).plan.items.find((i) => i.target.key === key);
 
   it("carries the basis on the item that rests on it", () => {
-    expect(itemFor(model("defaults_basis: shipped\ndefaults_from: /etc/demodb/demodb.conf"), "work_mem")!.basis).toBe("shipped");
+    expect(itemFor(model("sources: { default: pkg }"), "work_mem")!.basis).toBe("packaged");
   });
 
   // A row this project SETS is checked against its own value, so no default is
   // behind its verdict and a basis on it would be a fact about nothing.
   it("does not put one on a row the project sets", () => {
-    expect(itemFor(model("defaults_basis: applied"), "db_port")!.basis).toBeUndefined();
+    expect(itemFor(model("sources: { default: run }"), "db_port")!.basis).toBeUndefined();
   });
 });
 
 describe("into the words of the verdict", () => {
   // The pass stays — what was checked WAS checked — and the detail says which
   // half of the claim it covers.
-  it("says a weak default was not verified on a running product", () => {
-    const v = verdict(model("defaults_basis: declared"), "work_mem");
+  it("says a default read from the product's own declarations was not verified in force", () => {
+    const v = verdict(model("sources: { default: reg }"), "work_mem");
     expect(v.status).toBe("pass");
-    expect(v.detail).toContain("declared in the product's code");
-    expect(v.detail).toContain("not one verified on a running product");
+    expect(v.detail).toContain("read from a declaration inside the product");
+    expect(v.detail).toContain("not verified as the value it applies when the key is absent");
   });
 
   it("says the same of a default taken from the documentation", () => {
-    expect(verdict(model("defaults_basis: documented"), "work_mem").detail).toContain("documentation states");
+    expect(verdict(model("sources: { default: book }"), "work_mem").detail).toContain("documentation states");
   });
 
   // `applied` and `shipped` ARE statements about a running system and a shipped
   // file, which is what the plain wording already claims — a note there would
   // be the tool explaining itself on every row for no gain.
-  it("adds nothing to a measured or shipped default", () => {
-    expect(verdict(model("defaults_basis: applied"), "work_mem").detail).toBe("deployed file");
-    expect(verdict(model("defaults_basis: shipped\ndefaults_from: /etc/x"), "work_mem").detail).toBe("deployed file");
+  it("adds nothing to a default something OBSERVED", () => {
+    expect(verdict(model("sources: { default: run }"), "work_mem").detail).toBe("deployed file");
+    expect(verdict(model("sources: { default: pkg }"), "work_mem").detail).toBe("deployed file");
   });
 
   // …and nothing per row when nobody stated a basis, which is EVERY row of
@@ -200,7 +228,7 @@ describe("and said once, where the record stands in for these rows", () => {
   // Asserted in the language the record is written in by default, which is the
   // one a reader of this document holds.
   it("counts the confirmations resting on a declaration or on prose", () => {
-    const s = summary("defaults_basis: declared");
+    const s = summary("sources: { default: reg }");
     expect(s).toContain("確認したのは「設定されていない」ことであり");
     expect(s).toContain("2 項目は製品のコード内の宣言またはドキュメント記載に基づく");
   });
@@ -210,6 +238,6 @@ describe("and said once, where the record stands in for these rows", () => {
   });
 
   it("says nothing of the kind when every default was measured", () => {
-    expect(summary("defaults_basis: applied")).not.toContain("確認したのは「設定されていない」ことであり");
+    expect(summary("sources: { default: run }")).not.toContain("確認したのは「設定されていない」ことであり");
   });
 });

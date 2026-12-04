@@ -27,6 +27,8 @@ import {
   findDictionary,
   type DictionaryDoc,
   type DictionaryParam,
+  readingFor,
+  type ReadingMethod,
 } from "./providers/dictionary.js";
 import "./providers/index.js";
 import {
@@ -44,6 +46,25 @@ import {
 const DICTIONARY_FILE = /^([^@]+)@(.+)\.yml$/;
 
 export type DictionaryFileName = { product: string; version: string; dir: string };
+
+// What a row says about where its default came from — the SAME two fields the
+// dictionary metadata provider writes, written here too because a per-variant
+// row has its default set before enrich runs and enrich only fills what is
+// empty. Shared so the catalog and the provider cannot credit one differently.
+function defaultCredit(
+  doc: DictionaryDoc,
+  entry: DictionaryParam
+): { default_from?: string; default_method?: ReadingMethod } {
+  const r = readingFor(doc, entry, "default") ?? readingFor(doc, entry, "shipped");
+  if (r === undefined) return {};
+  return {
+    // Only a PACKAGED reading names a file worth putting on the row: every
+    // other method's locator is a command or a document, which the method
+    // itself already says.
+    ...(r.method === "packaged" ? { default_from: r.locator } : {}),
+    default_method: r.method,
+  };
+}
 
 export function parseDictionaryFileName(path: string): DictionaryFileName {
   const slash = path.lastIndexOf("/");
@@ -189,10 +210,7 @@ export function dictionaryToInput(
       ...(variants
         ? {
             default: variantDefault(entry.default as Record<string, string | number | boolean>),
-            ...(doc.defaults_from === undefined ? {} : { default_from: doc.defaults_from }),
-            ...(entry.default_basis ?? doc.defaults_basis) === undefined
-              ? {}
-              : { default_basis: entry.default_basis ?? doc.defaults_basis },
+            ...defaultCredit(doc, entry),
           }
         : {}),
     } as SimpleParameter;
@@ -227,8 +245,8 @@ export function dictionaryToInput(
       entry,
       method: "exact",
       docProvenance: doc.provenance,
-      defaultsFrom: doc.defaults_from,
-      defaultsBasis: doc.defaults_basis,
+      defaultReading: readingFor(doc, entry, "default"),
+      shippedReading: readingFor(doc, entry, "shipped"),
     });
   }
 

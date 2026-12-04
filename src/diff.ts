@@ -32,7 +32,7 @@ export function optionsText(options: { value: string; label?: unknown }[] | unde
 }
 
 export type FieldDiff = {
-  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "default_basis";
+  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "default_method";
   from?: string;
   to?: string;
 };
@@ -81,7 +81,7 @@ export type FieldDiff = {
 // thing a version upgrade breaks a configuration on, and until this existed the
 // comparison compared neither and reported the row unchanged.
 //
-// `basis` is how strongly a default is KNOWN (types.ts's DefaultBasis), and it
+// `basis` is how strongly a default is KNOWN (types.ts's ReadingMethod), and it
 // is deliberately its own kind rather than part of `spec`. The two answer
 // different questions: `spec` is a fact about the product, while the basis is a
 // fact about the reading that established the default — re-extracting a
@@ -91,7 +91,7 @@ export type FieldDiff = {
 // the undifferentiated count this whole split exists to prevent. Not `doc`
 // either: a reworded sentence changes nothing, and this changes what a verdict
 // about the row is allowed to claim.
-export type ParamChangeKind = "value" | "effective" | "default" | "spec" | "basis" | "doc";
+export type ParamChangeKind = "value" | "effective" | "default" | "spec" | "method" | "doc";
 
 export type ParamDiff = {
   key: string;
@@ -175,13 +175,13 @@ export type DiffResult = {
   // on. Reported rather than hidden: dictionary churn IS information about the
   // dictionaries, just not about the deployment.
   //
-  // `basisOnly` is the same subtraction for the other kind that is not about
+  // `methodOnly` is the same subtraction for the other kind that is not about
   // the deployment: a default that did not move, under a reading that got
   // stronger (see ParamChangeKind's `basis`). It needs its own number for the
   // reason the kind exists at all — one re-extraction of a dictionary with a
   // better instrument moves thousands of entries at once, and counted in with
   // the rest it is what buries whatever genuinely moved beside it.
-  summary: { changed: number; docOnly: number; basisOnly: number; added: number; removed: number; unchanged: number };
+  summary: { changed: number; docOnly: number; methodOnly: number; added: number; removed: number; unchanged: number };
   // Always present (zero/empty when the corresponding DiffOptions flag is
   // off) so a JSON consumer never has to branch on whether a field exists.
   excluded: { defaultOrigin: number };
@@ -324,15 +324,15 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
     const t = specOf(to, field);
     if (f !== t) fields.push({ field, from: f, to: t });
   }
-  if (from?.default_basis !== to?.default_basis) {
-    fields.push({ field: "default_basis", from: from?.default_basis, to: to?.default_basis });
+  if (from?.default_method !== to?.default_method) {
+    fields.push({ field: "default_method", from: from?.default_method, to: to?.default_method });
   }
 
   const changed: ParamChangeKind[] = [];
   if (cells.some((c) => c.status !== "unchanged")) changed.push("value");
   if (fields.some((f) => f.field === "default")) changed.push(unset(from) && unset(to) ? "effective" : "default");
   if (fields.some((f) => f.field === "type" || f.field === "scope" || f.field === "options")) changed.push("spec");
-  if (fields.some((f) => f.field === "default_basis")) changed.push("basis");
+  if (fields.some((f) => f.field === "default_method")) changed.push("method");
   if (fields.some((f) => f.field === "description" || f.field === "remarks")) changed.push("doc");
 
   let status: DiffStatus;
@@ -510,7 +510,7 @@ export function diffSheets(
     return { name, status: rollup(categories.map((c) => c.status), onlyIn), categories };
   });
 
-  const summary = { changed: 0, docOnly: 0, basisOnly: 0, added: 0, removed: 0, unchanged: 0 };
+  const summary = { changed: 0, docOnly: 0, methodOnly: 0, added: 0, removed: 0, unchanged: 0 };
   const countCat = (c: CategoryDiff): void => {
     for (const p of c.params) {
       summary[p.status]++;
@@ -518,8 +518,8 @@ export function diffSheets(
       // Prose alongside a basis change still counts here: neither of them says
       // anything about the deployment, and a row carrying both is a dictionary
       // that was re-extracted, which is one event and not two findings.
-      if (p.changed.length > 0 && p.changed.every((k) => k === "basis" || k === "doc") && p.changed.includes("basis"))
-        summary.basisOnly++;
+      if (p.changed.length > 0 && p.changed.every((k) => k === "method" || k === "doc") && p.changed.includes("method"))
+        summary.methodOnly++;
     }
     c.categories.forEach(countCat);
   };

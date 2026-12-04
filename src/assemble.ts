@@ -45,7 +45,7 @@ import {
   type UnderKeyMeta,
   categoryDepthForSheet,
 } from "./providers/project.js";
-import { findDictionary, dictionaryCoverage, resolveVariantDefaults, type DictionaryDoc, type DictionaryParam } from "./providers/dictionary.js";
+import { findDictionary, dictionaryCoverage, readingFor, resolveVariantDefaults, type DictionaryDoc, type DictionaryParam } from "./providers/dictionary.js";
 import { baseFileName } from "./jinja2.js";
 import { bindKey, isBindError, loadBindSources, BIND_METHODS, type Binding, type BindSource, type BindMethod, bindableKey, CONTAINER_BIND_METHODS } from "./bind.js";
 import type { DictionaryBinding } from "./metadata.js";
@@ -596,7 +596,7 @@ export type MaterializeReport = {
   // row holds the other key is a question about the sheet's own shape, and a
   // guess at it would put a wrong default on the row of a setting whose whole
   // difficulty is that its default is conditional.
-  requiredKeys: string[];
+  absenceKeys: string[];
   defaultByKeys: string[];
 };
 
@@ -1428,8 +1428,8 @@ const docBinding = (
   entry,
   method: "exact",
   docProvenance: dict.provenance,
-  defaultsFrom: dict.defaults_from,
-  defaultsBasis: dict.defaults_basis,
+  defaultReading: readingFor(dict, entry, "default"),
+  shippedReading: readingFor(dict, entry, "shipped"),
 });
 
 // Rows for the parameters the project does NOT set. Runs after buildDrafts and
@@ -1576,7 +1576,7 @@ function materializeDrafts(
   let groupExcluded = 0;
   let noDefault = 0;
   const noDefaultKeys: string[] = [];
-  const requiredKeys: string[] = [];
+  const absenceKeys: string[] = [];
   const defaultByKeys: string[] = [];
   for (const [key, entry] of Object.entries(dict.parameters)) {
     // A container has no value to assert as a default — "what is <IfModule>'s
@@ -1633,12 +1633,18 @@ function materializeDrafts(
     // conditional, is not an entry nobody recorded a default for, and counting
     // it as one hides the two cases that have something to say behind the
     // number for the case that does not.
-    if (entry.required === true) requiredKeys.push(key);
+    // The value in force when nobody sets the key: the product's own default,
+    // or — where the dictionary has none and a file the PACKAGE installs sets
+    // it — that file's value, which is what actually applies on this host. One
+    // column, the shipped value winning, exactly as ParameterBase.baseline
+    // already resolves the same question (see types.ts).
+    const inForce = entry.default ?? entry.shipped;
+    if (entry.absence !== undefined) absenceKeys.push(`${key} (${entry.absence})`);
     else if (entry.default_by !== undefined) defaultByKeys.push(key);
-    if (entry.default === undefined && (entry.required === true || entry.default_by !== undefined)) {
+    if (inForce === undefined && (entry.absence !== undefined || entry.default_by !== undefined)) {
       continue;
     }
-    if (entry.default === undefined && !opt.includeNoDefault) {
+    if (inForce === undefined && !opt.includeNoDefault) {
       noDefault++;
       noDefaultKeys.push(key);
       continue;
@@ -1651,7 +1657,7 @@ function materializeDrafts(
         // `present` is the dictionary's vocabulary, not a value: the row holds
         // this tool's spelling of presence, which is what every other presence
         // row on the sheet holds, so the two compare.
-        value: presenceDefault === "present" ? PRESENCE_VALUE : entry.default !== undefined ? String(entry.default) : "",
+        value: presenceDefault === "present" ? PRESENCE_VALUE : inForce !== undefined ? String(inForce) : "",
         origin: "default",
         ...(entry.presence !== undefined ? { presence: true as const } : {}),
       }) as SimpleParameter;
@@ -1699,7 +1705,7 @@ function materializeDrafts(
     unknownGroups,
     noDefault,
     noDefaultKeys,
-    requiredKeys,
+    absenceKeys,
     defaultByKeys,
   };
   return { drafts: out, report, bindings };

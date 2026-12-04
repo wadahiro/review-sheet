@@ -13,7 +13,15 @@ provenance:
   en: official     # transcribed from nginx.org/en/docs
   ja: community     # this repo's own translation — nginx publishes no Japanese docs
 coverage: partial
-generated_by: "manual transcription of nginx.org/en/docs"
+readings:
+  docs:
+    method: manual
+    locator: "manual transcription of nginx.org/en/docs"
+sources:
+  default: docs
+  description: docs
+  type: docs
+  scope: docs
 docs_url: https://nginx.org/en/docs/
 parameters:
   user:

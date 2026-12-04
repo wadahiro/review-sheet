@@ -39,7 +39,7 @@ import "./channels/reads.js"; // the product recipes (reads/addresses/defaults/v
 import { compiledInFor, injectedOptions, lineOfCompiledIn, includeSyntaxFor } from "./channels/httpd.js";
 import { effectiveConfig, isProductDefault, lineOfEffective, SECRET_FIELDS, REDACTED, MASKED, LOGIN_MARKS_LIST } from "./channels/keycloak.js";
 import type { TestItem, TestPlan } from "./testplan.js";
-import type { DefaultBasis, LangText, FunctionalRule } from "./types.js";
+import { qualifyingMethod, type ReadingMethod, type QualifyingMethod, type LangText, type FunctionalRule } from "./types.js";
 import { listChannels, listFunctionalChannels, listProbeRules, registerChannel, commandChannel, getDocumentRouter, listDocumentRouters, productVersionFor, type Channel } from "./channel.js";
 import type { TestResult, TestResults } from "./testresults.js";
 
@@ -612,7 +612,12 @@ export type JudgeWords = {
   noValueHere: string;
   noDefaultStated: string;
   noDefaultReported: (seen: string) => string;
-  basisNote: Record<Exclude<DefaultBasis, "applied" | "shipped">, string>;
+  // One line per way a default can fall short of having been observed, plus
+  // the case nobody stated — see types.ts's QualifyingMethod. Keyed off that
+  // type so a method added to the enum fails to COMPILE here rather than
+  // silently rendering no qualification at all, which is the direction that
+  // goes wrong quietly.
+  basisNote: Record<QualifyingMethod, string>;
   secretNoExpectation: string;
   absentPass: string;
   absentFail: (path: string) => string;
@@ -656,8 +661,12 @@ export const JUDGE_WORDS: Record<"ja" | "en", JudgeWords> = {
     noDefaultReported: (seen) =>
       `設定しない場合にどうなるかが辞書に記載されていないため、製品が報告した ${seen} と突き合わせる相手がない（製品の報告には未設定の項目も含まれる）`,
     basisNote: {
-      declared: "（設定されていないことは確認済み。ただし既定値そのものは製品コード内の宣言に基づく値で、稼働中の製品で検証したものではない）",
-      documented: "（設定されていないことは確認済み。ただし既定値そのものは製品のドキュメント記載に基づく値で、稼働中の製品で検証したものではない）",
+      registry: "（設定されていないことは確認済み。ただし既定値そのものは製品内の宣言を読んだ値で、未設定時に実際に適用される値として検証したものではない）",
+      source: "（設定されていないことは確認済み。ただし既定値そのものはソースを静的に読んだ値で、稼働中の製品で検証したものではない）",
+      manual: "（設定されていないことは確認済み。ただし既定値そのものは製品のドキュメント記載に基づく値で、稼働中の製品で検証したものではない）",
+      console: "（設定されていないことは確認済み。ただし既定値そのものは製品の画面が空のフォームに表示する値で、未設定時に適用される値ではない）",
+      other: "（設定されていないことは確認済み。ただし既定値そのものの出どころは上記のいずれにも当てはまらない）",
+      unstated: "（設定されていないことは確認済み。ただし既定値そのものをどう調べた値なのか、辞書に記載がない）",
     },
     secretNoExpectation: "値は秘密として印されているため、この記録は期待値を持たない",
     absentPass: "削除されていることを確認（配布物にあり、この案件では設定しない）",
@@ -700,8 +709,12 @@ export const JUDGE_WORDS: Record<"ja" | "en", JudgeWords> = {
     noDefaultReported: (seen) =>
       `no default is stated for it, so there is nothing to compare the ${seen} the product reports against (a product reports the fields nobody set, too)`,
     basisNote: {
-      declared: " (confirmed unset; the default itself is a value declared in the product's code, not one verified on a running product)",
-      documented: " (confirmed unset; the default itself is what the product's documentation states, not a value verified on a running product)",
+      registry: " (confirmed unset; the default itself was read from a declaration inside the product, not verified as the value it applies when the key is absent)",
+      source: " (confirmed unset; the default itself was read statically from the source, not verified on a running product)",
+      manual: " (confirmed unset; the default itself is what the product's documentation states, not a value verified on a running product)",
+      console: " (confirmed unset; the default itself is what the product's own screen puts in an empty form, which is not what it applies when the key is absent)",
+      other: " (confirmed unset; how the default itself was established is none of the above)",
+      unstated: " (confirmed unset; the dictionary does not say how the default itself was established)",
     },
     secretNoExpectation: "the value is marked secret, so the plan carries no expectation to check it against",
     absentPass: "confirmed gone (shipped by the distribution, not set by this project)",
@@ -1312,12 +1325,22 @@ function documentsOf(obs: { hosts: Record<string, ObservedHost>; documents?: Obs
 // better exists — and the detail says which half it covers. `applied` and
 // `shipped` add nothing: those ARE statements about a running system and a
 // shipped file, which is what the plain wording already claims.
-const basisNoteFor = (item: TestItem, t: JudgeWords): string =>
-  item.kind !== "default-in-force" || item.basis === undefined
-    ? ""
-    : item.basis === "applied" || item.basis === "shipped"
-      ? ""
-      : t.basisNote[item.basis];
+// The UNSTATED case is deliberately NOT noted here, and it is the one case
+// where this differs from the viewer's tooltip. Every dictionary written before
+// `readings` existed says nothing, so the clause would land on every row at once
+// — thousands on a full-inventory sheet — and bury the handful that have
+// something particular to say. It is said ONCE instead, in the record's own
+// summary (testdoc.ts), which counts them apart from the rest and can therefore
+// be acted on: the fix is to stamp the dictionary, not to read a row.
+//
+// A tooltip is pulled by a reader who is already asking about one row; a
+// verdict's detail is pushed into a document somebody signs. The same fact is
+// worth saying in the first and is noise in the second.
+const basisNoteFor = (item: TestItem, t: JudgeWords): string => {
+  if (item.kind !== "default-in-force") return "";
+  const q = qualifyingMethod(item.basis);
+  return q === undefined || q === "unstated" ? "" : t.basisNote[q];
+};
 
 // An unset row and the DEFAULT it falls back to, as two separate questions.
 //

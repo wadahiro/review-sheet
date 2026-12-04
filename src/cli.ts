@@ -1657,11 +1657,12 @@ async function runSpecImport(opts: {
       // outside this sheet supplies the value or the deployment does not work.
       // R4 — the keys travel with the count, because "3 required settings
       // unset" is unreviewable and three names are not.
-      if (m.requiredKeys.length > 0) {
+      if (m.absenceKeys.length > 0) {
         console.error(
-          `Warning: materialize: ${m.sheet} <- ${m.product}@${m.version} — ${m.requiredKeys.length} setting(s) ` +
-            `the dictionary marks required are set nowhere in this project: ${m.requiredKeys.slice(0, 5).join(", ")}` +
-            (m.requiredKeys.length > 5 ? `, … (${m.requiredKeys.length - 5} more)` : "")
+          `Warning: materialize: ${m.sheet} <- ${m.product}@${m.version} — ${m.absenceKeys.length} setting(s) ` +
+            `whose absence the product was OBSERVED to refuse or pass through, set nowhere in this project: ` +
+            `${m.absenceKeys.slice(0, 5).join(", ")}` +
+            (m.absenceKeys.length > 5 ? `, … (${m.absenceKeys.length - 5} more)` : "")
         );
       }
       // …and one whose default depends on another setting's value. Excluded
@@ -2638,8 +2639,8 @@ program
           // The same for the other difference that is about the dictionary
           // rather than the deployment — unlabelled, a stronger reading of an
           // unmoved default reads exactly like a changed value.
-          const basisOnlyRow =
-            p.changed.length > 0 && p.changed.every((k) => k === "basis" || k === "doc") && p.changed.includes("basis");
+          const methodOnlyRow =
+            p.changed.length > 0 && p.changed.every((k) => k === "method" || k === "doc") && p.changed.includes("method");
           // The one line in this output that can mean "the system behaves
           // differently and no one edited anything", so it says so rather than
           // leaving a reader to notice that a default moved on a row with no
@@ -2648,7 +2649,7 @@ program
             ? " (effective: the product default moved under an unset value)"
             : docOnlyRow
               ? " (description/remarks only)"
-              : basisOnlyRow
+              : methodOnlyRow
                 ? " (basis: the same default, known differently)"
                 : p.changed.includes("spec")
                   ? " (spec: type/scope/options changed)"
@@ -2676,7 +2677,7 @@ program
         console.log(`o ${a.sheet} > ${a.key}: filed under ${a.categories.length} categories (${a.categories.join(", ")}) — not joined across them`);
       }
 
-      const { changed, docOnly, basisOnly, added, removed, unchanged } = result.summary;
+      const { changed, docOnly, methodOnly, added, removed, unchanged } = result.summary;
       // The doc-only share is called out rather than folded in. Comparing one
       // configuration across two product dictionaries, prose churn dominates —
       // measured at 67-74% of shared keys on a real upgrade, most of it a
@@ -2685,7 +2686,7 @@ program
       // reader subtracts it and signs off on what is left.
       const notDeployment = [
         docOnly > 0 ? `${docOnly} description/remarks only` : "",
-        basisOnly > 0 ? `${basisOnly} a default known differently` : "",
+        methodOnly > 0 ? `${methodOnly} a default known differently` : "",
       ].filter((x) => x !== "");
       const changedPart =
         notDeployment.length > 0 ? `${changed} changed (${notDeployment.join(", ")})` : `${changed} changed`;

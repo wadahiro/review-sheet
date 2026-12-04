@@ -4,7 +4,14 @@ product: postgresql
 version: "16"
 provenance: extracted
 coverage: full
-generated_by: pg_settings dump from postgres:16 (see normalize-pg.ts header)
+readings:
+  pg:
+    method: registry
+    locator: "pg_settings dump from postgres:16 (see normalize-pg.ts header)"
+sources:
+  description: pg
+  type: pg
+  group: pg
 parameters:
   allow_in_place_tablespaces:
     description:

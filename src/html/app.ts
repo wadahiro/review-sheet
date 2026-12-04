@@ -51,7 +51,7 @@ import { buildArtifactIndex } from "../artifact-index.js";
 import { SET_BLOCK_ID, setBlockJson, spliceSetBlock, FOLDER_INPUT_ID, savedAs } from "../set-block.js";
 import { setShowSources, showSources } from "./display-config.js";
 import { realignByKey, type DiffStatus } from "../diff.js";
-import { pickLang, type OutOfScope, type Capabilities, type ArtifactPreview, type ColumnDefinition, PRESENCE_VALUE } from "../types.js";
+import { pickLang, qualifyingMethod, type OutOfScope, type Capabilities, type ArtifactPreview, type ColumnDefinition, PRESENCE_VALUE } from "../types.js";
 
 const html = htm.bind(h);
 
@@ -105,12 +105,12 @@ function originTag(param: ParamData, t: Messages): { label: string; title: strin
   // it is a word, not a path, and "nobody set this" is not said anywhere else
   // in the row.
   if (origin === "default") {
-    const basis = param.default_basis;
+    const q = qualifyingMethod(param.default_method);
     return {
       label: t.originDefault,
       title:
         t.originDefaultTip +
-        (basis === "declared" || basis === "documented" ? t.originDefaultBasis[basis] : ""),
+        (q === undefined ? "" : t.originDefaultBasis[q]),
     };
   }
   return null;

@@ -23,7 +23,7 @@
 
 import type { SheetData, CategoryData, ParamData } from "./prompt.js";
 import type { Sheet, ColumnDefinition } from "./types.js";
-import { pickLang } from "./types.js";
+import { pickLang, qualifyingMethod, type ReadingMethod } from "./types.js";
 import type { Lang } from "./html/i18n.js";
 import { controlGroups, withControlsTogether, modeOf as controlMode, defaultModeOf as controlDefaultMode } from "./composite.js";
 
@@ -135,7 +135,7 @@ export type MarkdownRow = {
   // with the qualification gone, and the two readings of one document say
   // different things. Only ever `declared` or `documented`, the two the viewer
   // says anything about.
-  defaultBasis?: string;
+  defaultMethod?: string;
   // The grouping the sheet's own layout DISPLACED, kept on the row: a sheet
   // headed by the file its rows land in still shows the product's own grouping,
   // as sub-headings the page draws from this. 298 rows of one real delivery,
@@ -371,8 +371,14 @@ function rowOf(p: ParamData, instances: string[], l: Lang, path: string[], opts:
     // fact no reading of this document displays — written into every bound row
     // of a committed set the moment the dictionaries are stamped, and read by
     // nobody. The same argument that keeps `applied` unmarked.
-    ...(unset(p) && (p.default_basis === "declared" || p.default_basis === "documented")
-      ? { defaultBasis: p.default_basis }
+    // Carried as the METHOD, and the UNSTATED case deliberately not — the same
+    // line judge.ts draws, for the same reason: a set is a document somebody
+    // signs, every dictionary written before `readings` existed says nothing,
+    // and a marker on every unset row at once (thousands on a full-inventory
+    // sheet) buries the handful with something particular to say. What is
+    // unstamped is said once, in the record's summary.
+    ...(unset(p) && ((m) => m !== undefined && m !== "unstated")(qualifyingMethod(p.default_method))
+      ? { defaultMethod: qualifyingMethod(p.default_method) }
       : {}),
     ...(p.sub_category === undefined ? {} : { subCategory: p.sub_category }),
     // …and the documented default, when the column is showing the vendor's.
@@ -799,7 +805,7 @@ export function renderSheetMarkdown(doc: MarkdownSheet): string {
         (row.coveredByTest === undefined ? "" : cellMark("covertest", row.coveredByTest)) +
         (row.presence === undefined ? "" : cellMark("presence", row.presence)) +
         (row.defaultFrom === undefined ? "" : cellMark("from", row.defaultFrom)) +
-        (row.defaultBasis === undefined ? "" : cellMark("basis", row.defaultBasis)) +
+        (row.defaultMethod === undefined ? "" : cellMark("method", row.defaultMethod)) +
         (row.subCategory === undefined ? "" : cellMark("sub", row.subCategory.join(" / ")));
       const cells = [
         row.control === true
@@ -1257,9 +1263,9 @@ export function liftMarkdownSheet(text: string, instances: string[], l: Lang = "
         ...(split.marks.find((m) => m.kind === "from") === undefined
           ? {}
           : { default_from: split.marks.find((m) => m.kind === "from")!.value }),
-        ...(split.marks.find((m) => m.kind === "basis") === undefined
+        ...(split.marks.find((m) => m.kind === "method") === undefined
           ? {}
-          : { default_basis: split.marks.find((m) => m.kind === "basis")!.value as "declared" | "documented" }),
+          : { default_method: split.marks.find((m) => m.kind === "method")!.value as ReadingMethod }),
         ...(split.marks.find((m) => m.kind === "sub") === undefined
           ? {}
           : { sub_category: split.marks.find((m) => m.kind === "sub")!.value.split(" / ") }),

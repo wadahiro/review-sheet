@@ -281,6 +281,15 @@ function draw(payload: unknown, tab: number): HTMLElement {
   // Unmounted, not just emptied — see the afterEach below.
   for (const el of [...document.body.children]) render(null, el as HTMLElement);
   document.body.innerHTML = "";
+  // The fragment is CLEARED before it is set, and that is not belt-and-braces:
+  // the App writes the address as the reader moves, so the FIRST of the two
+  // readings leaves a deeper fragment (`#1/<category>`) behind, and assigning
+  // `#1` over it is a no-op for the page's own notion of where the reader is.
+  // The second reading was then drawn as if somebody had scrolled away from
+  // their position, and the comparison reported a nav affordance present in one
+  // reading and absent in the other — a difference between two moments, not
+  // between two readings of the model.
+  location.hash = "";
   location.hash = `#${tab}`;
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -308,9 +317,26 @@ function draw(payload: unknown, tab: number): HTMLElement {
 // and only that: a page holding a folder says so, and offers to open another.
 const CHROME = /^(表示中|フォルダを開く|1ファイルで保存)/;
 
+// …and ONE element is left out for a different reason: it is not about either
+// reading. The chapter tree's "back to current position" button appears when
+// the reader has scrolled away from the row they are on, which `checkAway`
+// decides by comparing two `getBoundingClientRect()`s — and happy-dom gives
+// every element a zero rect, so that comparison is unconditionally true and the
+// button's presence is decided purely by whether a `scroll` event happened to
+// fire before the measurement. Measured: the file passes alone, with every file
+// this change touched, and with either half of the suite; with all 175 it failed
+// 3 runs in 4 without this line and 0 in 3 with it. So it is a threshold in
+// event-loop timing rather than a difference a reader could see — and it is
+// INTERMITTENT, which is worth writing down: a run that happens to pass is not
+// evidence the line is unnecessary, and one lucky run nearly had it removed.
+// Excluded by CLASS rather than by text, so it cannot swallow a real difference
+// in any of the words the page shows.
+const TIMING = "rs-navtree-away";
+
 function seen(host: HTMLElement): string[] {
   const out: string[] = [];
   for (const el of host.querySelectorAll("h1,h2,h3,h4,th,td,p,li,button,a,code,summary,label")) {
+    if (el.classList.contains(TIMING)) continue;
     const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text === "" || CHROME.test(text)) continue;
     out.push(`${String(el.className).replace(/\s+/g, " ").trim() || el.tagName.toLowerCase()}: ${text}`);

@@ -605,8 +605,8 @@ describe("the command line", () => {
 //
 // This view is a dictionary read by itself, so the document under every row IS
 // the one being read — and it builds its own Binding, which is where a document
-// fact has to be attached. It had been attaching neither `defaults_from` nor
-// `defaults_basis`, so the one view a re-extraction is compared in (`diff
+// fact has to be attached. It had been attaching neither the file nor the
+// method, so the one view a re-extraction is compared in (`diff
 // --dictionary old new`) could not see either of them.
 describe("a dictionary read as a catalog", () => {
   const catalog = (extra: string, params: string) =>
@@ -627,25 +627,28 @@ describe("a dictionary read as a catalog", () => {
     return walk(input.sheets[0]!.categories ?? []);
   };
 
-  it("carries the basis of the defaults it is showing", () => {
-    const input = catalog("defaults_basis: declared\n", "  a:\n    description: { en: A }\n    default: 1\n");
-    expect(rowOf(input, "a")?.default_basis).toBe("declared");
+  it("carries the method its defaults were read by", () => {
+    const input = catalog("readings:\n  book: { method: manual, locator: 'the p manual' }\nsources: { default: book, description: book }\n", "  a:\n    description: { en: A }\n    default: 1\n");
+    expect(rowOf(input, "a")?.default_method).toBe("manual");
   });
 
   it("lets an entry state its own", () => {
     const input = catalog(
-      "defaults_basis: declared\n",
-      "  a:\n    description: { en: A }\n    default: 1\n    default_basis: applied\n"
+      "readings:\n  run: { method: effective, locator: 'ran it' }\n  book: { method: manual, locator: 'the p manual' }\nsources: { default: book, description: book }\n",
+      "  a:\n    description: { en: A }\n    default: 1\n    sources: { default: run }\n"
     );
-    expect(rowOf(input, "a")?.default_basis).toBe("applied");
+    expect(rowOf(input, "a")?.default_method).toBe("effective");
   });
 
-  it("carries the file a shipped default was read from", () => {
+  it("carries the file a shipped value was read from, and shows it as the default", () => {
     const input = catalog(
-      "defaults_basis: shipped\ndefaults_from: /etc/p.conf\n",
-      "  a:\n    description: { en: A }\n    default: 1\n"
+      "readings:\n  pkg: { method: packaged, locator: '/etc/p.conf as the package installs it' }\nsources: { shipped: pkg, description: pkg }\n",
+      "  a:\n    description: { en: A }\n    shipped: 1\n"
     );
-    expect(rowOf(input, "a")?.default_from).toBe("/etc/p.conf");
+    // One column, the shipped value winning: it is what a fresh host has.
+    expect(rowOf(input, "a")?.default).toBe("1");
+    expect(rowOf(input, "a")?.default_from).toBe("/etc/p.conf as the package installs it");
+    expect(rowOf(input, "a")?.default_method).toBe("packaged");
   });
 
   // A per-variant default is written onto the row BEFORE enrich, so enrich's
@@ -654,18 +657,17 @@ describe("a dictionary read as a catalog", () => {
   // with a default and no provenance beside siblings that have one.
   it("carries them onto a per-variant default too, which enrich never fills", () => {
     const input = catalog(
-      "defaults_basis: shipped\ndefaults_from: /etc/p.conf\n",
+      "readings:\n  book: { method: manual, locator: 'the p manual' }\nsources: { default: book, description: book }\n",
       "  StartServers:\n    description: { en: S }\n    default:\n      event: 3\n      prefork: 5\n"
     );
     const row = rowOf(input, "StartServers");
     expect(row?.default).toBe("event: 3 / prefork: 5");
-    expect(row?.default_basis).toBe("shipped");
-    expect(row?.default_from).toBe("/etc/p.conf");
+    expect(row?.default_method).toBe("manual");
   });
 
   it("says nothing where the dictionary says nothing", () => {
     const input = catalog("", "  a:\n    description: { en: A }\n    default: 1\n");
-    expect(rowOf(input, "a")?.default_basis).toBeUndefined();
+    expect(rowOf(input, "a")?.default_method).toBeUndefined();
     expect(rowOf(input, "a")?.default_from).toBeUndefined();
   });
 });

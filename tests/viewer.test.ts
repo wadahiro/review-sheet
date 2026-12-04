@@ -5394,7 +5394,7 @@ describe("how strongly an unset row's default is known", () => {
                   default: "10",
                   origin: "default",
                   description: "Pool size",
-                  ...(basis === undefined ? {} : { default_basis: basis as "declared" }),
+                  ...(basis === undefined ? {} : { default_method: basis as "registry" }),
                 },
               ],
             },
@@ -5427,26 +5427,46 @@ describe("how strongly an unset row's default is known", () => {
     return tag.getAttribute("title") ?? "";
   };
 
-  it("qualifies a default declared in the product's code", async () => {
-    expect(await tip("declared", "en")).toContain("declared in the product's code");
-    expect(await tip("declared", "ja")).toContain("製品コード内の宣言に基づく");
+  it("qualifies a default read from a declaration inside the product", async () => {
+    expect(await tip("registry", "en")).toContain("read from a declaration inside the product");
+    expect(await tip("registry", "ja")).toContain("製品内の宣言を読んだ");
   });
 
   it("qualifies one taken from the product's documentation", async () => {
-    expect(await tip("documented", "en")).toContain("documentation states");
+    expect(await tip("manual", "en")).toContain("documentation states");
   });
 
-  // A measured default needs no qualification: the tag's own words already say
-  // what a measurement says.
-  it("says nothing more about a measured default", async () => {
-    const t = await tip("applied", "en");
-    expect(t).toContain("the product's own default");
-    expect(t).not.toContain("not verified");
+  // The one the audit was about: a console's form value is accurate evidence
+  // for what the console shows and says nothing about what the product applies.
+  it("qualifies one that is only what the console puts in an empty form", async () => {
+    expect(await tip("console", "en")).toContain("empty form");
   });
 
-  it("says nothing more when the dictionary states no basis", async () => {
+  // A default something OBSERVED needs no qualification: the tag's own words
+  // already say what an observation says.
+  // Every OBSERVED method, and each one drawn in a tree of its own that is
+  // then TORN DOWN — `clearMounted` and not simply another mount, for the
+  // reason stated at the top of this file: a detached-but-not-unmounted App
+  // keeps its effects live and goes on writing the fragment, which showed up
+  // two files away as a nav tree that had lost the reader's position.
+  it("says nothing more about a default something observed", async () => {
+    for (const m of ["effective", "stored", "behaviour", "packaged"]) {
+      const t = await tip(m, "en");
+      expect(t, m).toContain("the product's own default");
+      expect(t, m).not.toContain("not verified");
+      clearMounted();
+    }
+  });
+
+  // …and the UNSTAMPED case IS qualified here, which is where this differs from
+  // the record and the markdown set. It used to render exactly like a measured
+  // one, and the stamp occurs in 0 of 40 real dictionaries, so the
+  // qualification fired for none of them. A tooltip is pulled by a reader
+  // already asking about one row; a line in a signed document is pushed at
+  // every reader of every row, which is why only this one says it.
+  it("says the dictionary is silent when nobody stated how the default was read", async () => {
     const t = await tip(undefined, "en");
     expect(t).toContain("the product's own default");
-    expect(t).not.toContain("not verified");
+    expect(t).toContain("does not say how that default was established");
   });
 });

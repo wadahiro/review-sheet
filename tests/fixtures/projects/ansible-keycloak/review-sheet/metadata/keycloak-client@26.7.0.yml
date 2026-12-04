@@ -9,7 +9,13 @@ product: keycloak-client
 version: 26.7.0
 provenance: extracted
 coverage: full
-generated_by: keycloak-config-extractor skill (scripts/extract.sh --realm) — ClientRepresentation + admin console message bundles and tab structure, quay.io/keycloak/keycloak:26.7.0
+readings:
+  console:
+    method: console
+    locator: "keycloak-config-extractor skill (scripts/extract.sh --realm) \u2014 ClientRepresentation + admin console message bundles and tab structure, quay.io/keycloak/keycloak:26.7.0"
+sources:
+  description: console
+  group: console
 docs_url: https://www.keycloak.org/docs-api/latest/rest-api/index.html#ClientRepresentation
 parameters:
   access:
