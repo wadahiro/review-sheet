@@ -139,6 +139,13 @@ export type ProjectMetaSheetDoc = {
   // it resolves a row's category through that row's own binding, and a row
   // materialized into one component has no binding in the other.
   compare_by_key?: boolean;
+  // Unset rows ARE this sheet's content, so it opens with them shown rather
+  // than behind the toggle. For a sheet whose rows all come from a dictionary
+  // ledger — a comparison of two products' defaults, a catalog — every row is
+  // unset by construction, and without this the page opens blank under its own
+  // title. `dict-view.ts` has set it on the sheets it builds since it existed;
+  // this is the same statement, available to a project.
+  unset_is_content?: boolean;
   category_depth?: number;
   // Kept ONLY so a sheet still declaring it fails loudly: its meaning inverted
   // when the file layout became the default, and a key that silently means the
@@ -312,7 +319,7 @@ function checkNav(doc: unknown, path: string): void {
 // listed here to keep this from claiming it first.
 const DOC_FIELDS = ["categories", "under_key", "label", "layout", "category_depth", "params", "sheets", "groups", "numbering", "nav"] as const;
 const SHEET_FIELDS = [
-  "categories", "under_key", "group", "compare_components", "compare_instances", "compare_by_key", "layout", "category_depth",
+  "categories", "under_key", "group", "compare_components", "compare_instances", "compare_by_key", "unset_is_content", "layout", "category_depth",
   "group_by", "categories_from", "label", "params", "components",
 ] as const;
 const COMPONENT_FIELDS = ["params"] as const;
@@ -399,6 +406,7 @@ export function loadProjectMeta(path: string, readFile: (path: string) => string
         ...(s?.compare_instances === undefined || s.compare_instances.length === 0 ? {} : { compare_instances: s.compare_instances }),
         ...(s?.layout ? { layout: s.layout } : {}),
         ...(s?.compare_by_key !== undefined ? { compare_by_key: s.compare_by_key } : {}),
+        ...(s?.unset_is_content !== undefined ? { unset_is_content: s.unset_is_content } : {}),
         ...(s?.category_depth !== undefined ? { category_depth: s.category_depth } : {}),
         ...(s?.categories_from ? { categories_from: s.categories_from } : {}),
         ...(s?.components ? { components: s.components } : {}),
@@ -533,6 +541,12 @@ export function categoriesForSheet(doc: ProjectMetaDoc, sheet: string | undefine
 // Whether this sheet declares its components comparable (Sheet.compare_components).
 // Whether this sheet's components are joined by KEY rather than by category
 // path — see the per-sheet `compare_by_key`.
+// Whether this sheet's unset rows are its content — see `unset_is_content`.
+export function unsetIsContentForSheet(doc: ProjectMetaDoc, sheet: string | undefined): boolean {
+  if (!doc.sheets || sheet === undefined) return false;
+  return doc.sheets[sheet]?.unset_is_content === true;
+}
+
 export function compareByKeyForSheet(doc: ProjectMetaDoc, sheet: string | undefined): boolean {
   if (!doc.sheets || sheet === undefined) return false;
   return doc.sheets[sheet]?.compare_by_key === true;

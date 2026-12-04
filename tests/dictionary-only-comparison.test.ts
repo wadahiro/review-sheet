@@ -67,6 +67,7 @@ const PROJECT = `sheets:
     categories_from: "1"
     compare_by_key: true
     compare_components: always
+    unset_is_content: true
 `;
 
 // A sheet with NO files: the recipe produces one empty base and every row comes
@@ -148,6 +149,17 @@ describe("both columns from dictionaries", () => {
     // …and only the new side has its own.
     expect(sides.get("1")!.has("instance_class_memory")).toBe(false);
     expect(sides.get("2")!.has("instance_class_memory")).toBe(true);
+  });
+
+  // Every row of such a sheet is unset — both columns are ledgers and neither
+  // product's file is in the repository — and the viewer hides unset rows
+  // behind a toggle. Without this the page opens blank under its own title,
+  // which is what it did: the model had 535 rows and the reader saw none.
+  it("says its unset rows are its content, or the page opens blank", () => {
+    expect(model().sheets[0]!.unset_is_content).toBe(true);
+    // …and only where the sheet says so: the toggle is the right default for
+    // a sheet whose rows are values somebody set.
+    expect(model("sheets: { db: {} }\n").sheets[0]!.unset_is_content).toBeUndefined();
   });
 
   // A binding naming a component the sheet has no rows for is still dead

@@ -34,6 +34,7 @@ import {
   groupForSheet,
   compareComponentsForSheet,
   compareByKeyForSheet,
+  unsetIsContentForSheet,
   compareInstancesForSheet,
   declaredComponentsForSheet,
   groupsByFile,
@@ -2816,6 +2817,7 @@ export function assembleSheetsWithReport(
     const sheetGroup = groupForSheet(projectMeta, si.name);
     const compareComponents = compareComponentsForSheet(projectMeta, si.name);
     const compareByKey = compareByKeyForSheet(projectMeta, si.name);
+    const unsetIsContent = unsetIsContentForSheet(projectMeta, si.name);
     // Which environment of one component answers which of another. Validated
     // and applied below, once the sheet's own instances are known.
     const comparePairs = compareInstancesForSheet(projectMeta, si.name);
@@ -3321,6 +3323,11 @@ export function assembleSheetsWithReport(
       // Carried onto the sheet so the viewer's pivot joins the same way this
       // check just verified it could — two joins that must agree.
       ...(compareByKey ? { compare_by_key: true } : {}),
+      // Opened with its unset rows shown: on a sheet built entirely from
+      // dictionary ledgers every row is unset, and the page otherwise renders
+      // its title over nothing — which is what this sheet did, and what a
+      // reader saw before any assertion about the MODEL caught it.
+      ...(unsetIsContent ? { unset_is_content: true } : {}),
       ...(comparePairs === undefined ? {} : { compare_instances: comparePairs }),
       // The declared axis travels with the sheet: the viewer must not have to
       // guess it from which rows happen to have per-environment values.
