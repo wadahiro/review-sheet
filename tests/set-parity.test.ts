@@ -281,14 +281,15 @@ function draw(payload: unknown, tab: number): HTMLElement {
   // Unmounted, not just emptied — see the afterEach below.
   for (const el of [...document.body.children]) render(null, el as HTMLElement);
   document.body.innerHTML = "";
-  // The fragment is CLEARED before it is set, and that is not belt-and-braces:
-  // the App writes the address as the reader moves, so the FIRST of the two
-  // readings leaves a deeper fragment (`#1/<category>`) behind, and assigning
-  // `#1` over it is a no-op for the page's own notion of where the reader is.
-  // The second reading was then drawn as if somebody had scrolled away from
-  // their position, and the comparison reported a nav affordance present in one
-  // reading and absent in the other — a difference between two moments, not
-  // between two readings of the model.
+  // The fragment is CLEARED before it is set, so the second of the two readings
+  // starts where the first did: the App writes the address as the reader moves,
+  // so the first leaves a deeper fragment (`#1/<category>`) behind and assigning
+  // `#1` over it need not reset the page's own notion of where the reader is.
+  //
+  // Kept because it makes the two readings start alike, NOT because it fixed
+  // anything: it was added as a candidate explanation for the flake below and
+  // MEASURED NOT TO HELP (still red on the next full run). The flake's actual
+  // cause is recorded with the exclusion further down.
   location.hash = "";
   location.hash = `#${tab}`;
   const host = document.createElement("div");
