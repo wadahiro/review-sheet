@@ -350,3 +350,63 @@ describe("a set read from the folder above it", () => {
     expect(old.problems).toEqual([]);
   });
 });
+
+// HOW STRONGLY A DEFAULT IS KNOWN, THROUGH THE TEXT.
+//
+// A delivery is one model twice — the page it carries and the folder it is
+// written as — and the folder is read back from text alone, so a fact the text
+// does not state is gone from that reading. On an unset row the viewer
+// qualifies "the product's default applies" when the default itself was only
+// declared or documented, and without a marker the page read back out of a
+// folder makes the same claim with the qualification missing: the two readings
+// of one document then say different things, and the parity comparison cannot
+// see it (it compares class and text, not a tooltip).
+describe("a default's basis survives the round trip", () => {
+  const model = (basis?: "applied" | "declared" | "documented"): SheetData => ({
+    metadata: { title: "t" },
+    sheets: [
+      {
+        name: "db",
+        instances: ["staging"],
+        categories: [
+          {
+            name: "Tuning",
+            params: [
+              {
+                key: "work_mem",
+                default: "4MB",
+                origin: "default" as const,
+                description: "Working memory",
+                ...(basis === undefined ? {} : { default_basis: basis }),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const roundTrip = (basis?: "applied" | "declared" | "documented") => {
+    const { files } = toMarkdownSet(model(basis));
+    const back = readMarkdownSet(files.map((f) => ({ path: f.path, text: f.text })));
+    const sheet = back.sheets[0] as { categories?: { params?: { key?: string; default_basis?: string }[] }[] } | undefined;
+    return sheet?.categories?.[0]?.params?.[0];
+  };
+
+  it("carries a basis the viewer says something about", () => {
+    expect(roundTrip("declared")?.default_basis).toBe("declared");
+    expect(roundTrip("documented")?.default_basis).toBe("documented");
+  });
+
+  // A measured default is not marked, because the viewer says nothing extra
+  // about one: a marker whose only reader ignores it is a fact written twice.
+  it("writes nothing for a basis that changes no reading", () => {
+    expect(roundTrip("applied")?.default_basis).toBeUndefined();
+    expect(roundTrip()?.default_basis).toBeUndefined();
+  });
+
+  // The row still has to BE there, or the two cases above pass on a page that
+  // read back as prose.
+  it("reads the row back at all", () => {
+    expect(roundTrip("declared")?.key).toBe("work_mem");
+  });
+});

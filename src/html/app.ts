@@ -104,7 +104,15 @@ function originTag(param: ParamData, t: Messages): { label: string; title: strin
   // the link below it is what pushed them apart. `default` keeps its marker —
   // it is a word, not a path, and "nobody set this" is not said anywhere else
   // in the row.
-  if (origin === "default") return { label: t.originDefault, title: t.originDefaultTip };
+  if (origin === "default") {
+    const basis = param.default_basis;
+    return {
+      label: t.originDefault,
+      title:
+        t.originDefaultTip +
+        (basis === "declared" || basis === "documented" ? t.originDefaultBasis[basis] : ""),
+    };
+  }
   return null;
 }
 

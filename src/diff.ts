@@ -31,7 +31,11 @@ export function optionsText(options: { value: string; label?: unknown }[] | unde
     .join(" | ");
 }
 
-export type FieldDiff = { field: "description" | "default" | "remarks" | "type" | "scope" | "options"; from?: string; to?: string };
+export type FieldDiff = {
+  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "default_basis";
+  from?: string;
+  to?: string;
+};
 
 // WHAT KIND of thing changed about a row, which "changed" alone cannot say and
 // a cross-version comparison desperately needs it to.
@@ -76,7 +80,18 @@ export type FieldDiff = { field: "description" | "default" | "remarks" | "type" 
 // A value the product stopped accepting, or a type it changed, is the kind of
 // thing a version upgrade breaks a configuration on, and until this existed the
 // comparison compared neither and reported the row unchanged.
-export type ParamChangeKind = "value" | "effective" | "default" | "spec" | "doc";
+//
+// `basis` is how strongly a default is KNOWN (types.ts's DefaultBasis), and it
+// is deliberately its own kind rather than part of `spec`. The two answer
+// different questions: `spec` is a fact about the product, while the basis is a
+// fact about the reading that established the default — re-extracting a
+// dictionary with a better instrument moves it without the product having
+// changed anything. Folding it in would make one such re-extraction report
+// thousands of product-fact changes that say nothing about the product, which is
+// the undifferentiated count this whole split exists to prevent. Not `doc`
+// either: a reworded sentence changes nothing, and this changes what a verdict
+// about the row is allowed to claim.
+export type ParamChangeKind = "value" | "effective" | "default" | "spec" | "basis" | "doc";
 
 export type ParamDiff = {
   key: string;
@@ -302,11 +317,15 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
     const t = specOf(to, field);
     if (f !== t) fields.push({ field, from: f, to: t });
   }
+  if (from?.default_basis !== to?.default_basis) {
+    fields.push({ field: "default_basis", from: from?.default_basis, to: to?.default_basis });
+  }
 
   const changed: ParamChangeKind[] = [];
   if (cells.some((c) => c.status !== "unchanged")) changed.push("value");
   if (fields.some((f) => f.field === "default")) changed.push(unset(from) && unset(to) ? "effective" : "default");
   if (fields.some((f) => f.field === "type" || f.field === "scope" || f.field === "options")) changed.push("spec");
+  if (fields.some((f) => f.field === "default_basis")) changed.push("basis");
   if (fields.some((f) => f.field === "description" || f.field === "remarks")) changed.push("doc");
 
   let status: DiffStatus;

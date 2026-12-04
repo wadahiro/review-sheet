@@ -1,7 +1,7 @@
 // Framework-free model + AI-prompt builder, shared by the browser app and the
 // CLI. No DOM or Node dependencies so it can run in either environment.
 
-import { pickLang, type CoveredBy, type LangText, type Origin, type OutOfScope, type SheetDocument } from "./types.js";
+import { pickLang, type CoveredBy, type DefaultBasis, type LangText, type Origin, type OutOfScope, type SheetDocument } from "./types.js";
 import { unifiedDiff } from "./diff-text.js";
 import { markdownChangeReport, renderMarkdownChanges } from "./markdown-changes.js";
 
@@ -74,6 +74,8 @@ export type ParamData = {
   absent_where_unlisted?: true;
   // Where this row's `default` was read — see `ParameterBase.default_from`.
   default_from?: string;
+  // How strongly this row's `default` is known — see `ParameterBase.default_basis`.
+  default_basis?: DefaultBasis;
   // The grouping a file heading displaced, for the viewer to sub-head with —
   // see `ParameterBase.sub_category`. Display only; the row's identity is its
   // category and key, and neither moves when the layout does.

@@ -129,6 +129,13 @@ export type MarkdownRow = {
   // distribution ships disagree often enough that a default with no source
   // reads as broken.
   defaultFrom?: string;
+  // How strongly the default is known (types.ts's DefaultBasis) — a fact about
+  // the PRODUCT, like `from` beside it, so it travels as a marker: without it a
+  // page read back out of a folder shows the unset row's tag making its claim
+  // with the qualification gone, and the two readings of one document say
+  // different things. Only ever `declared` or `documented`, the two the viewer
+  // says anything about.
+  defaultBasis?: string;
   // The grouping the sheet's own layout DISPLACED, kept on the row: a sheet
   // headed by the file its rows land in still shows the product's own grouping,
   // as sub-headings the page draws from this. 298 rows of one real delivery,
@@ -358,6 +365,7 @@ function rowOf(p: ParamData, instances: string[], l: Lang, path: string[], opts:
     ...(p.absent_where_unlisted === true ? { absent: true as const } : {}),
     ...(p.presence === true ? { presence: lang(p.presence_label, l) } : {}),
     ...(p.default_from === undefined ? {} : { defaultFrom: p.default_from }),
+    ...(p.default_basis === "declared" || p.default_basis === "documented" ? { defaultBasis: p.default_basis } : {}),
     ...(p.sub_category === undefined ? {} : { subCategory: p.sub_category }),
     // …and the documented default, when the column is showing the vendor's.
     // WHENEVER the column is showing the vendor's, even where the product
@@ -783,6 +791,7 @@ export function renderSheetMarkdown(doc: MarkdownSheet): string {
         (row.coveredByTest === undefined ? "" : cellMark("covertest", row.coveredByTest)) +
         (row.presence === undefined ? "" : cellMark("presence", row.presence)) +
         (row.defaultFrom === undefined ? "" : cellMark("from", row.defaultFrom)) +
+        (row.defaultBasis === undefined ? "" : cellMark("basis", row.defaultBasis)) +
         (row.subCategory === undefined ? "" : cellMark("sub", row.subCategory.join(" / ")));
       const cells = [
         row.control === true
@@ -1240,6 +1249,9 @@ export function liftMarkdownSheet(text: string, instances: string[], l: Lang = "
         ...(split.marks.find((m) => m.kind === "from") === undefined
           ? {}
           : { default_from: split.marks.find((m) => m.kind === "from")!.value }),
+        ...(split.marks.find((m) => m.kind === "basis") === undefined
+          ? {}
+          : { default_basis: split.marks.find((m) => m.kind === "basis")!.value as "declared" | "documented" }),
         ...(split.marks.find((m) => m.kind === "sub") === undefined
           ? {}
           : { sub_category: split.marks.find((m) => m.kind === "sub")!.value.split(" / ") }),

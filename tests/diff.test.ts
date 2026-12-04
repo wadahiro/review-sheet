@@ -323,6 +323,28 @@ describe("diffSheets — what kind of change", () => {
     expect(r.summary.docOnly).toBe(0);
   });
 
+  // A default that did not move, under a reading that got stronger: the
+  // dictionary was re-extracted with an instrument that measures what the
+  // product applies instead of reading what it declares. Its own kind, because
+  // it is a fact about the READING and not about the product — one such
+  // re-extraction moves thousands of entries at once, and reported as a product
+  // fact it would bury whatever genuinely moved beside it.
+  it("separates a stronger reading of the same default from the product's own facts", () => {
+    const from = sheets([{ key: "k", value: "1", default: "0", default_basis: "documented" as const }]);
+    const to = sheets([{ key: "k", value: "1", default: "0", default_basis: "applied" as const }]);
+    const r = diffSheets(from, to);
+    const p = r.sheets[0].categories[0].params[0];
+    expect(p.changed).toEqual(["basis"]);
+    // Neither of the two buckets it would otherwise have fallen into.
+    expect(p.changed).not.toContain("spec");
+    expect(r.summary.docOnly).toBe(0);
+  });
+
+  it("says nothing of the kind when the basis held still", () => {
+    const same = { key: "k", value: "1", default: "0", default_basis: "applied" as const };
+    expect(diffSheets(sheets([same]), sheets([same])).sheets[0].categories[0].params[0].changed).toEqual([]);
+  });
+
   it("gives a row present on one side no kind at all", () => {
     const r = diffSheets(sheets([]), sheets([doc("new row")]));
     const p = r.sheets[0].categories[0].params[0];

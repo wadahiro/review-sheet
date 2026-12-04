@@ -152,11 +152,14 @@ function valueCells(host: HTMLElement, key: string): HTMLElement[] {
 // than a category to open. Several tests below are ABOUT those rows, so they
 // turn it on first.
 async function showUnsetRows(host: HTMLElement): Promise<void> {
-  const menu = [...host.querySelectorAll("button")].find((b) => /絞り込み/.test(b.textContent ?? ""));
+  // Matched in BOTH languages: a case that mounts in `en` to read an English
+  // string would otherwise fail here looking for the Japanese menu, and the
+  // failure reads as "the feature is missing".
+  const menu = [...host.querySelectorAll("button")].find((b) => /絞り込み|Filter/.test(b.textContent ?? ""));
   (menu as HTMLElement | undefined)?.click();
   await Promise.resolve();
   const check = [...host.querySelectorAll(".rs-menu-check")].find((l) =>
-    /未設定の行を表示/.test(l.textContent ?? "")
+    /未設定の行を表示|Show unset rows/i.test(l.textContent ?? "")
   );
   if (!check) throw new Error("show-unset toggle not found");
   (check.querySelector("input") as HTMLInputElement).click();
@@ -5361,5 +5364,89 @@ describe("the row mark under the landing flash", () => {
   it("leaves an unmarked row's flash alone", () => {
     expect(frames("rs-flash")).toContain("9999px");
     expect(frames("rs-flash")).not.toContain("--rs-primary");
+  });
+});
+
+// THE QUALIFICATION ON AN UNSET ROW'S CLAIM.
+//
+// An `origin: default` row wears a tag saying the value in effect is the
+// product's own default. How strongly that default is known is a separate fact
+// (types.ts's DefaultBasis), and for a default nobody verified on a running
+// product the claim needs qualifying where it is made — measured on one
+// product's component registry, 6 of 36 declared defaults were not what it
+// applies. The tag's tooltip is that place: a column of its own would be a
+// question asked of every row, and this is not one.
+describe("how strongly an unset row's default is known", () => {
+  const mountWith = (basis: string | undefined, lang: "ja" | "en"): HTMLElement => {
+    const sheet: ParameterSheetInput = {
+      metadata: { title: "t" },
+      sheets: [
+        {
+          name: "app",
+          instances: ["staging"],
+          categories: [
+            {
+              name: "Tuning",
+              params: [
+                {
+                  key: "pool",
+                  value: "10",
+                  default: "10",
+                  origin: "default",
+                  description: "Pool size",
+                  ...(basis === undefined ? {} : { default_basis: basis as "declared" }),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    openSheetTab();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    render(
+      h(Root, {
+        payload: { metadata: sheet.metadata, versions: [{ version: "current", sheets: sheet.sheets }] },
+        reviewEnabled: true,
+        initialLang: lang,
+        server: false,
+      }),
+      host
+    );
+    return host;
+  };
+  // An unset row is hidden until the reader asks for them, so every case here
+  // reveals them first — and the tag has to be THERE, or a `not.toContain`
+  // would pass on an empty string and prove nothing.
+  const tip = async (basis: string | undefined, lang: "ja" | "en"): Promise<string> => {
+    const host = mountWith(basis, lang);
+    await showUnsetRows(host);
+    const tag = host.querySelector(".rs-origin-tag") as HTMLElement | null;
+    if (tag === null) throw new Error("no origin tag on the unset row");
+    return tag.getAttribute("title") ?? "";
+  };
+
+  it("qualifies a default declared in the product's code", async () => {
+    expect(await tip("declared", "en")).toContain("declared in the product's code");
+    expect(await tip("declared", "ja")).toContain("製品コード内の宣言に基づく");
+  });
+
+  it("qualifies one taken from the product's documentation", async () => {
+    expect(await tip("documented", "en")).toContain("documentation states");
+  });
+
+  // A measured default needs no qualification: the tag's own words already say
+  // what a measurement says.
+  it("says nothing more about a measured default", async () => {
+    const t = await tip("applied", "en");
+    expect(t).toContain("the product's own default");
+    expect(t).not.toContain("not verified");
+  });
+
+  it("says nothing more when the dictionary states no basis", async () => {
+    const t = await tip(undefined, "en");
+    expect(t).toContain("the product's own default");
+    expect(t).not.toContain("not verified");
   });
 });

@@ -3517,6 +3517,16 @@ Absent is read as **nobody stated it**, which is deliberately NOT the same as
 facts, and the report that names the unstamped ones has to have something to
 key on.
 
+**Where it shows up besides the verdict.** On the sheet, the unset row's own
+tag ("not set here — the product's default applies") carries the qualification in
+its tooltip, for `declared` and `documented` only; a column of its own would be a
+question asked of every row and this is not one. In a markdown set it rides as an
+`rs:basis` marker beside the row, because that reading is rebuilt from text alone
+and would otherwise make the claim with the qualification gone. In `diff` it is
+its own change kind (`basis`), never folded into `spec`: `spec` is a fact about
+the product, and re-extracting a dictionary with a better instrument moves the
+basis of thousands of entries without the product having changed anything.
+
 **What a verdict may claim.** An unset row's check has two halves — the deployed
 system does not set the key (observed every time) and therefore value V applies
 (only ever as strong as where V came from). The verdict stays `pass`, because

@@ -211,6 +211,14 @@ type Messages = {
   // had one.
   originDefault: string;
   originDefaultTip: string;
+  // …and what that default itself rests on, appended to the tip above for a
+  // default nobody verified on a running product. On the TAG's tooltip because
+  // the tag is where the claim is made ("the value in effect is the product's
+  // default"): the qualification belongs with the claim, not in a column of its
+  // own that every row would carry. Nothing is appended for a measured or
+  // shipped default, nor for one whose basis the dictionary never stated — see
+  // judge.ts for why the unstated case is counted once instead.
+  originDefaultBasis: Record<"declared" | "documented", string>;
   // One control of the product's UI whose value is a tuple over several rows.
   // `compositeUnmatched` is what a combination the product's own screen cannot
   // produce reads as — never the nearest choice, which would be the sheet
@@ -429,6 +437,10 @@ const ja: Messages = {
   compositeUnmatched: "画面のどの選択肢にも一致しない組み合わせ",
   compositeWrites: (keys: string[]) => `${keys.join(" / ")} を設定`,
   originDefaultTip: "この構成では設定していない（効いている値は製品のデフォルト値）",
+  originDefaultBasis: {
+    declared: "。ただしそのデフォルト値は製品コード内の宣言に基づくもので、稼働中の製品で検証したものではない",
+    documented: "。ただしそのデフォルト値は製品のドキュメント記載に基づくもので、稼働中の製品で検証したものではない",
+  },
   asInstalled: "インストール時",
   originBaselineDisabled: "無効化",
   sheetSourceLabel: "生成元",
@@ -603,6 +615,10 @@ const en: Messages = {
   compositeUnmatched: "a combination none of this control's choices spells",
   compositeWrites: (keys: string[]) => `writes ${keys.join(" / ")}`,
   originDefaultTip: "Not set here — the value in effect is the product's own default",
+  originDefaultBasis: {
+    declared: ". That default is declared in the product's code, not verified on a running product",
+    documented: ". That default is what the product's documentation states, not verified on a running product",
+  },
   asInstalled: "As installed",
   originBaselineDisabled: "not present",
   sheetSourceLabel: "Source",
