@@ -1672,8 +1672,8 @@ async function runSpecImport(opts: {
       // reviewed as though it had none.
       if (m.defaultByKeys.length > 0) {
         console.error(
-          `materialize: ${m.sheet} <- ${m.product}@${m.version} — ${m.defaultByKeys.length} entr(ies) ` +
-            `excluded: the default depends on another setting's value: ${m.defaultByKeys.slice(0, 5).join(", ")}` +
+          `materialize: ${m.sheet} <- ${m.product}@${m.version} — ${m.defaultByKeys.length} row(s) ` +
+            `whose default depends on another setting, shown with what decides it: ${m.defaultByKeys.slice(0, 5).join(", ")}` +
             (m.defaultByKeys.length > 5 ? `, … (${m.defaultByKeys.length - 5} more)` : "")
         );
       }

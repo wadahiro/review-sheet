@@ -417,6 +417,13 @@ function enrichParam(
     // option's label is LangText the viewer resolves per the active language
     // (extra values are baked at generate time — see formatProvenance below
     // for the same distinction).
+    // WHAT DECIDES the default, where the dictionary has no single value for
+    // it. Fill-only like every other field, and only onto a row with no
+    // default of its own: a row showing both would answer one question twice.
+    if (resolved.default_by !== undefined && param.default_by === undefined && param.default === undefined) {
+      param.default_by = resolved.default_by;
+      wrote = true;
+    }
     if (resolved.options !== undefined && param.options === undefined) {
       param.options = resolved.options;
       wrote = true;

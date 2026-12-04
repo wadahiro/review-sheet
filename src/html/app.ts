@@ -1993,7 +1993,13 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
     // model. The row exists so a reviewer asks the question, not so the sheet
     // answers it wrongly.
     cell: (param) => {
-      const shown = param.baseline ?? param.default ?? "-";
+      // …and, where the product makes the default depend on another setting,
+      // the sentence saying which — the same chain the markdown projection
+      // uses, so the two readings of one document print the same cell. The
+      // string is composed once in the dictionary provider and resolved by
+      // localize, so neither renderer builds it.
+      const decidedBy = typeof param.default_by === "string" ? param.default_by : undefined;
+      const shown = param.baseline ?? param.default ?? decidedBy ?? "-";
       // Where the default was READ, when it is a distribution's shipped file
       // rather than the product's own documentation. Beside the value, because
       // the description on the same row quotes the product — logrotate's says

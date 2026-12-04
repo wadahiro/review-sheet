@@ -1744,6 +1744,16 @@ const WITH_BASELINE = {
                 { key: "RtcSync", value: "true", default: "true", presence: true as const, description: "Sync the RTC" },
                 // Removed by us. The vendor had None.
                 { key: "Removed", value: "", baseline: "None", default: "FollowSymlinks", origin: "baseline" as const, description: "Removed" },
+                // No value and no default: the product makes the answer depend
+                // on ANOTHER setting, so the cell carries what decides it. By
+                // generate time it is a resolved string like every other piece
+                // of prose the page shows (see localize.ts).
+                {
+                  key: "ConsoleLog",
+                  default_by: "decided by LogTo: console \u2192 true / file \u2192 false",
+                  origin: "default" as const,
+                  description: "Whether anything reaches the console",
+                },
               ],
             },
           ],
@@ -1789,6 +1799,22 @@ describe("viewer: the as-installed column", () => {
   it("falls back to the documented default where the vendor's file says nothing", async () => {
     const host = mountBaseline();
     expect(cellText(host, "AddedByUs", "rs-col-default")).toBe("300");
+  });
+
+  // A row with NEITHER a value nor a default read "-" — the cell for "what
+  // holds when nobody sets this" said nothing at all, on rows where the
+  // product does have an answer and merely makes it conditional. The markdown
+  // projection prints the same string from the same field, which is the whole
+  // reason it is composed once upstream rather than by each renderer.
+  it("says what decides the default where there is no single one", async () => {
+    const host = mountBaseline();
+    // It is an unset row by construction — nobody set it, which is exactly when
+    // the question this cell answers arises — so it is behind the toggle.
+    await showUnsetRows(host);
+    const cell = cellText(host, "ConsoleLog", "rs-col-default");
+    expect(cell).toContain("LogTo");
+    expect(cell).toContain("console");
+    expect(cell).not.toBe("-");
   });
 
   // logrotate's man page says `rotate` defaults to 0 and the shipped

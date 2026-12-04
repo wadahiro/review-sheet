@@ -335,7 +335,13 @@ function rowOf(p: ParamData, instances: string[], l: Lang, path: string[], opts:
   // records no default) it is the observation, because leaving both columns
   // empty would say nothing at all about a row that does have a value in force.
   const observed = shared ? p.value : p.instances?.[0]?.value;
-  const applies = p.baseline ?? p.default ?? (blank ? observed : undefined);
+  // …and where the product makes the answer depend on ANOTHER setting, the
+  // sentence saying which (see Parameter.default_by). It sits in this chain
+  // rather than a column of its own: a reviewer reads one cell to learn what
+  // holds when nobody sets the key, and such a row has no default to show
+  // beside it — the dictionary refuses both at once.
+  const decidedBy = p.default_by === undefined ? undefined : lang(p.default_by, l) || undefined;
+  const applies = p.baseline ?? p.default ?? decidedBy ?? (blank ? observed : undefined);
   const depth = opts.indent === true ? (p.container_path ?? []).length : 0;
   const label = lang(p.label, l);
   const options = (p.options ?? [])

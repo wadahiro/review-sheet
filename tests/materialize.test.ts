@@ -596,14 +596,23 @@ parameters:
       expect(report.noDefault).toBe(0);
     });
 
-    // And neither becomes a row claiming the product's default applies —
-    // under the gate or without it, since for these two the claim is not
-    // merely unfounded but contradicted.
+    // Neither becomes a row claiming the PRODUCT'S DEFAULT applies, and the two
+    // part company on whether they become a row at all. An `absence` entry does
+    // not: the product refuses to start without the key, so "what holds when
+    // nobody sets it" has no answer for a row to carry. A `default_by` entry
+    // DOES, carrying what decides it instead of a value — excluding it put three
+    // real settings of one release off the sheet entirely, and a build that
+    // names a row nobody can see is not the same as a reviewer seeing it.
     it("puts neither on the sheet as a product default", () => {
       for (const o of [statedOpts(), statedOpts({ includeNoDefault: true })]) {
         const all = params(assembleSheets(sheetInputs(["db_max_conn"]), o));
         expect(all.some((p) => p.key === "bind_credential")).toBe(false);
-        expect(all.some((p) => p.key === "search_scope")).toBe(false);
+        const scope = all.find((p) => p.key === "search_scope");
+        expect(scope).toBeDefined();
+        // No value and no default — the dictionary carries neither — and the
+        // deciding setting named, so the cell a reviewer reads is not blank.
+        expect(scope!.default).toBeUndefined();
+        expect(pickLang(scope!.default_by, "en")).toContain("vendor");
       }
       // The control: the plain no-default entry beside them DOES come back
       // under the gate, so the two above are excluded by what the dictionary

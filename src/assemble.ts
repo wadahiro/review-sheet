@@ -1641,10 +1641,26 @@ function materializeDrafts(
     const inForce = entry.default ?? entry.shipped;
     if (entry.absence !== undefined) absenceKeys.push(`${key} (${entry.absence})`);
     else if (entry.default_by !== undefined) defaultByKeys.push(key);
-    if (inForce === undefined && (entry.absence !== undefined || entry.default_by !== undefined)) {
+    // A `default_by` entry IS materialized, with no value and no default: the
+    // row is how a reviewer learns the question exists, and what decides it
+    // rides along as `default_by` (see Parameter.default_by). Excluding it put
+    // three real settings of one release off the sheet entirely — among them a
+    // logging switch whose published default was wrong — and "the row is gone
+    // but the build mentioned it" is not the same as a reviewer seeing it.
+    //
+    // `absence` still excludes, and is a different question: there the product
+    // REFUSES to start without the key, so there is no "what applies when
+    // nobody sets it" for a row to show. It stays reported, not materialized.
+    if (inForce === undefined && entry.absence !== undefined) {
       continue;
     }
-    if (inForce === undefined && !opt.includeNoDefault) {
+    // …and a `default_by` entry passes this gate too. It has no `default`, so it
+    // fell straight from the exclusion above into this one — which is the SAME
+    // drop under a different name, and under a reason that is not true of it:
+    // the dictionary did record what holds when nobody sets the key, it just
+    // recorded a dependency rather than a value. Caught by the test for the
+    // row's existence going red after the exclusion was removed.
+    if (inForce === undefined && entry.default_by === undefined && !opt.includeNoDefault) {
       noDefault++;
       noDefaultKeys.push(key);
       continue;

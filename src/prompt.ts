@@ -87,6 +87,10 @@ export type ParamData = {
   label?: LangText | string;
   description?: LangText;
   default?: string;
+  // The sentence saying WHAT DECIDES this row's default, where the product
+  // makes it depend on another setting — see Parameter.default_by. Shown in
+  // place of `default`, which such a row does not have.
+  default_by?: LangText | string;
   // The values this setting may take, with the product's own name for each —
   // labels are LangText in a built model and resolved to strings by the
   // viewer's localizeParam, so the language toggle switches them live.

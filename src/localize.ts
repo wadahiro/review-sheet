@@ -39,6 +39,7 @@ export function localizeParam(p: ParamData, lang: Lang): ParamData {
     p.description === undefined &&
     p.remarks === undefined &&
     p.out_of_scope === undefined &&
+    p.default_by === undefined &&
     p.options === undefined
   )
     return p;
@@ -48,6 +49,10 @@ export function localizeParam(p: ParamData, lang: Lang): ParamData {
     description: pickLang(p.description, lang),
     remarks: pickLang(p.remarks, lang),
     out_of_scope: localizeOutOfScope(p.out_of_scope, lang),
+    // The sentence saying what decides this row's default — one LangText like
+    // the prose above it. Listed in the guard too, or a row carrying nothing
+    // BUT this takes the early return and reaches the page unresolved.
+    default_by: pickLang(p.default_by, lang),
     // `value` is identity and is never touched; only the option's LABEL is
     // resolved, and pickLang's cross-language fallback matters here more than
     // anywhere else — a product translates its field labels long before its

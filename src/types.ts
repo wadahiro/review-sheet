@@ -852,6 +852,20 @@ export type ParameterBase = {
   label?: LangText;
   description?: LangText;
   default?: string;
+  // WHAT DECIDES this row's default, when no single value is it: the product
+  // makes the answer depend on another of its settings — Keycloak logs to the
+  // console or not according to `log`, and its tracing sub-switches cannot even
+  // be set while `tracing-enabled` is false. Filled by enrich from the bound
+  // dictionary's `default_by`, and carried as a COMPOSED LangText rather than
+  // the dictionary's structure, so the viewer and the markdown projection print
+  // one string neither of them had to build — two renderers composing the same
+  // sentence are two renderers that will disagree about it.
+  //
+  // Shown in place of `default`, never beside it: `default` stays the value
+  // apply and diff compare against, and prose there would make every such row
+  // read as changed. A row carrying this has no `default` at all, which is the
+  // dictionary's own rule (`default_by` carries none).
+  default_by?: LangText;
   // The values this setting may take, with the product's own name for each —
   // see ParamOption. Filled by enrich from the bound dictionary, and a
   // FIRST-CLASS field rather than an `extra` entry precisely because the label

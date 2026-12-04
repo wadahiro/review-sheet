@@ -161,6 +161,11 @@ export type MetadataResult = {
   label?: LangText;
   description?: LangText;
   default?: string;
+  // What decides the default, where no single value is it — see
+  // Parameter.default_by. Merged plainly like `options`: it is ONE statement
+  // about which setting governs this one, and two providers' halves would
+  // describe a dependency neither of them states.
+  default_by?: LangText;
   remarks?: LangText;
   docs_url?: string;
   type?: string;
@@ -265,6 +270,9 @@ export type ResolvedMetadata = {
   label?: LangText;
   description?: LangText;
   default?: string;
+  // What decides the default, where no single value is it — see
+  // MetadataResult.default_by.
+  default_by?: LangText;
   remarks?: LangText;
   docs_url?: string;
   type?: string;
@@ -288,7 +296,10 @@ export type ResolvedMetadata = {
 // Fields merged whole, field-level first-wins: the first (highest-priority)
 // provider to supply a defined value for the field claims it outright, same
 // as before this module gained per-language merging.
-const PLAIN_MERGE_FIELDS = ["default", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
+// `default_by` merges here and NOT as a DEFAULT_COMPANION: a companion rides
+// along with a `default` from the same result, and this field exists precisely
+// for the rows that have no default for it to ride with.
+const PLAIN_MERGE_FIELDS = ["default", "default_by", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
 
 // WHAT A DEFAULT CAME WITH, and why it is not in the list above.
 //

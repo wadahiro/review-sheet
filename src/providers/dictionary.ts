@@ -1142,6 +1142,31 @@ function mergeOverlays(base: DictionaryDoc, overlays: { path: string; content: s
 // "ja is official too" via pickLang's en-fallback — exactly the misreport
 // this whole design exists to close (see the keycloak@26.7.0 DESC_JA case:
 // hand-written `ja` credited with the document's `extracted` claim, which
+
+// WHAT DECIDES a default, as one sentence per language. Composed HERE, once, so
+// the viewer and the markdown projection print the same string rather than each
+// building it — see Parameter.default_by.
+//
+// The two languages live in a table like testdoc.ts's, because this is prose
+// about the product rather than a word the product supplied: the dictionary
+// gives the deciding key and the branches, and only this sentence has to be
+// said in the reader's language. `unset` is stated only when the dictionary
+// says what happens then, since a missing `absent` means nobody measured it.
+const DEFAULT_BY_WORDS: Record<"ja" | "en", { by: (k: string) => string; unset: string; arrow: string; sep: string }> = {
+  ja: { by: (k) => `${k} の値による`, unset: "未設定", arrow: "→", sep: " / " },
+  en: { by: (k) => `decided by ${k}`, unset: "unset", arrow: "→", sep: " / " },
+};
+
+function sayDefaultBy(by: { key: string; values: Record<string, string | number | boolean>; absent?: string | number | boolean }): LangText {
+  const one = (lang: "ja" | "en"): string => {
+    const w = DEFAULT_BY_WORDS[lang];
+    const branches = Object.entries(by.values).map(([k, v]) => `${k} ${w.arrow} ${String(v)}`);
+    if (by.absent !== undefined) branches.push(`${w.unset} ${w.arrow} ${String(by.absent)}`);
+    return `${w.by(by.key)}: ${branches.join(w.sep)}`;
+  };
+  return { ja: one("ja"), en: one("en") };
+}
+
 // Keycloak never actually vouched for).
 export function provenanceFor(lang: "en" | "ja", entryProv: LangProvenance | undefined, docProv: LangProvenance | undefined): Provenance {
   if (entryProv !== undefined) {
@@ -1192,6 +1217,13 @@ const dictionaryProvider: MetadataProvider = {
       label: say(entry.label),
       description: say(entry.description),
       default: inForce !== undefined ? String(inForce) : undefined,
+      // Only where there is no single default to show instead: the dictionary
+      // refuses both at once, and a row carrying a value AND a dependency would
+      // be telling a reviewer two different answers.
+      default_by:
+        inForce === undefined && entry.default_by !== undefined
+          ? (say(sayDefaultBy(entry.default_by)) as LangText)
+          : undefined,
       type: entry.type,
       scope: entry.scope,
       // Each option's own name is the product's too, and is read off the same

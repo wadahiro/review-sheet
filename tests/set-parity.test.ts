@@ -69,7 +69,24 @@ const MODEL = {
       compare_components: true,
       categories: [
         { name: "a", params: [{ key: "x", value: "1", description: "X" }] },
-        { name: "b", params: [{ key: "x", value: "2", description: "X" }] },
+        {
+          name: "b",
+          params: [
+            { key: "x", value: "2", description: "X" },
+            // A row whose DEFAULT CELL carries the setting that decides it,
+            // there being no single default. Here because the cell is filled
+            // from a field neither reading had before, and a field one of them
+            // prints is a field they can differ about.
+            //
+            // It carries a VALUE deliberately: the project setting the key
+            // while the product's own answer stays conditional is the ordinary
+            // shape (it is why the wrong published default was reviewable at
+            // all), and an UNSET row is behind the unset-rows toggle — both
+            // readings then agree about showing nothing, which is a comparison
+            // agreeing about a case neither side has.
+            { key: "y", value: "off", default_by: "decided by x: 1 \u2192 on / 2 \u2192 off", description: "Y" },
+          ],
+        },
       ],
     },
     // A second sheet pointing into the SAME file. In a folder one file is one
