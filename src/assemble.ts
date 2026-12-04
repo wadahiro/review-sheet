@@ -45,7 +45,7 @@ import {
   type UnderKeyMeta,
   categoryDepthForSheet,
 } from "./providers/project.js";
-import { findDictionary, dictionaryCoverage, resolveVariantDefaults } from "./providers/dictionary.js";
+import { findDictionary, dictionaryCoverage, resolveVariantDefaults, type DictionaryDoc, type DictionaryParam } from "./providers/dictionary.js";
 import { baseFileName } from "./jinja2.js";
 import { bindKey, isBindError, loadBindSources, BIND_METHODS, type Binding, type BindSource, type BindMethod, bindableKey, CONTAINER_BIND_METHODS } from "./bind.js";
 import type { DictionaryBinding } from "./metadata.js";
@@ -1388,6 +1388,30 @@ function bindDrafts(
   return bindings;
 }
 
+// The binding for a row materialize INVENTED. `bindKey` never ran for these —
+// there is no project key to match, the dictionary's own key IS the row — so
+// this is where the document's facts have to be attached, and it exists as one
+// function because the two call sites below had grown their own copy and both
+// omitted `defaultsFrom`: the field whose entire purpose is to say that
+// logrotate's `rotate 4` came from the shipped /etc/logrotate.conf and not from
+// the man page, missing on exactly the rows a full-inventory dictionary
+// produces. `defaultsBasis` would have been the second.
+const docBinding = (
+  binding: { product: string; version: string },
+  dict: DictionaryDoc,
+  entry: DictionaryParam,
+  key: string
+): Binding => ({
+  product: binding.product,
+  version: binding.version,
+  dictKey: key,
+  entry,
+  method: "exact",
+  docProvenance: dict.provenance,
+  defaultsFrom: dict.defaults_from,
+  defaultsBasis: dict.defaults_basis,
+});
+
 // Rows for the parameters the project does NOT set. Runs after buildDrafts and
 // after the hooks: these rows are derived from the dictionary's own keys, and
 // that identity is exactly what makes them resolvable by enrich — a `keyFor`
@@ -1615,14 +1639,7 @@ function materializeDrafts(
           categoryPathWins: true,
           component,
         });
-        bindings.set(rowKey, {
-          product: binding.product,
-          version: binding.version,
-          entry,
-          dictKey: key,
-          method: "exact",
-          docProvenance: dict.provenance,
-        });
+        bindings.set(rowKey, docBinding(binding, dict, entry, key));
       }
       continue;
     }
@@ -1636,14 +1653,7 @@ function materializeDrafts(
       fallbackCategoryPath: dictStatesNoGrouping && homeCategory !== undefined ? homeCategory : groupPath(entry.group),
       component,
     });
-    bindings.set(key, {
-      product: binding.product,
-      version: binding.version,
-      dictKey: key,
-      entry,
-      method: "exact",
-      docProvenance: dict.provenance,
-    });
+    bindings.set(key, docBinding(binding, dict, entry, key));
   }
   const report: MaterializeReport = {
     sheet: sheetName,

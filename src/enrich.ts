@@ -406,6 +406,7 @@ function enrichParam(
       // product documents, and the two arrive in the same cell — so the answer
       // travels with the value rather than sitting in a header nobody reads.
       if (resolved.default_from !== undefined) param.default_from = resolved.default_from;
+      if (resolved.default_basis !== undefined) param.default_basis = resolved.default_basis;
       wrote = true;
     }
     if (resolved.remarks !== undefined && param.remarks === undefined) {

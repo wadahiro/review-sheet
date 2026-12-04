@@ -9,7 +9,7 @@ import { parse, stringify } from "yaml";
 import Ajv from "ajv";
 import dictionarySchema from "../schema/dictionary.schema.json";
 import { suggestNearest, formatAjvErrors } from "../schema-errors.js";
-import { pickLang } from "../types.js";
+import { pickLang, type DefaultBasis } from "../types.js";
 import {
   registerMetadataProvider,
   collapseProvenance,
@@ -291,28 +291,7 @@ type _ParamFieldsAreReal = Empty<Exclude<(typeof DICTIONARY_PARAM_FIELDS)[number
 type _DocFieldsCoverType = Empty<Exclude<keyof DictionaryDoc, (typeof DICTIONARY_DOC_FIELDS)[number]>>;
 type _DocFieldsAreReal = Empty<Exclude<(typeof DICTIONARY_DOC_FIELDS)[number], keyof DictionaryDoc>>;
 
-// HOW a `default` is known — the strength of the evidence behind it, which the
-// one value slot cannot carry and which every consumer that judges an unset row
-// has to read.
-//
-// It exists because "default" turned out to mean several different things at
-// once across the dictionaries already shipped, and the weakest of them was
-// indistinguishable from the strongest on the sheet. Measured on one product's
-// component registry: of 36 defaults a registry DECLARED, 6 were not what the
-// product applies when the key is absent — a 17% error rate wearing the same
-// appearance as a value read off a running system.
-//
-//   applied     the product itself reports, or was made to show, the value it
-//               runs with when nothing sets the key
-//   shipped      read from a file the distribution installs (`defaults_from`
-//               names it) — what is in force for a policy that omits the key
-//   declared    a registry in the product's own code states it, and that
-//               registry is NOT shown to be what the read path consults
-//   documented  the product's manual or prose states it
-//
-// Not a provenance (that is who to trust for WORDING, per language) and not a
-// coverage (that is how much of the option space is listed).
-export type DefaultBasis = "applied" | "shipped" | "declared" | "documented";
+export type { DefaultBasis } from "../types.js";
 
 export type DictionaryDoc = {
   product: string;
@@ -932,7 +911,7 @@ const dictionaryProvider: MetadataProvider = {
     // enrich.ts's own standalone pass for the `import -f` path).
     if (!query.binding) return undefined;
 
-    const { entry, docProvenance, defaultsFrom, lang } = query.binding;
+    const { entry, docProvenance, defaultsFrom, defaultsBasis, lang } = query.binding;
     // A dictionary's words are the PRODUCT's, copied from a screen somebody
     // opens, so a project may state which language that screen is in
     // (DictionaryBinding.lang) — Keycloak's console is English until a user
@@ -974,6 +953,11 @@ const dictionaryProvider: MetadataProvider = {
       // Only beside a default there IS: the field explains where a value came
       // from, and an entry with no default has nothing to explain.
       default_from: entry.default !== undefined ? defaultsFrom : undefined,
+      // The entry's own basis over the document's — the one place that
+      // precedence is decided, so no consumer repeats it. Only ever beside a
+      // default: a basis is how a DEFAULT is known, and the schema refuses the
+      // pair on the dictionary side for the same reason.
+      default_basis: entry.default !== undefined ? (entry.default_basis ?? defaultsBasis) : undefined,
       // Only the word travels. Whether the row IS presence was decided when the
       // file was read; a dictionary that could decide it would make the same
       // model verify differently depending on which dictionaries are on disk.

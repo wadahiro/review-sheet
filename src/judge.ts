@@ -39,7 +39,7 @@ import "./channels/reads.js"; // the product recipes (reads/addresses/defaults/v
 import { compiledInFor, injectedOptions, lineOfCompiledIn, includeSyntaxFor } from "./channels/httpd.js";
 import { effectiveConfig, isProductDefault, lineOfEffective, SECRET_FIELDS, REDACTED, MASKED, LOGIN_MARKS_LIST } from "./channels/keycloak.js";
 import type { TestItem, TestPlan } from "./testplan.js";
-import type { LangText, FunctionalRule } from "./types.js";
+import type { DefaultBasis, LangText, FunctionalRule } from "./types.js";
 import { listChannels, listFunctionalChannels, listProbeRules, registerChannel, commandChannel, getDocumentRouter, listDocumentRouters, productVersionFor, type Channel } from "./channel.js";
 import type { TestResult, TestResults } from "./testresults.js";
 
@@ -612,6 +612,7 @@ export type JudgeWords = {
   noValueHere: string;
   noDefaultStated: string;
   noDefaultReported: (seen: string) => string;
+  basisNote: Record<Exclude<DefaultBasis, "applied" | "shipped">, string>;
   secretNoExpectation: string;
   absentPass: string;
   absentFail: (path: string) => string;
@@ -654,6 +655,10 @@ export const JUDGE_WORDS: Record<"ja" | "en", JudgeWords> = {
     noDefaultStated: "誰も設定していないが、設定しない場合にどうなるかも辞書に記載がない（確認できるのは「設定されていない」ことだけ）",
     noDefaultReported: (seen) =>
       `設定しない場合にどうなるかが辞書に記載されていないため、製品が報告した ${seen} と突き合わせる相手がない（製品の報告には未設定の項目も含まれる）`,
+    basisNote: {
+      declared: "（設定されていないことは確認済み。ただし既定値そのものは製品コード内の宣言に基づく値で、稼働中の製品で検証したものではない）",
+      documented: "（設定されていないことは確認済み。ただし既定値そのものは製品のドキュメント記載に基づく値で、稼働中の製品で検証したものではない）",
+    },
     secretNoExpectation: "値は秘密として印されているため、この記録は期待値を持たない",
     absentPass: "削除されていることを確認（配布物にあり、この案件では設定しない）",
     absentFail: (path) => `${path} にまだ存在する（配布物から削除したはずの設定）`,
@@ -694,6 +699,10 @@ export const JUDGE_WORDS: Record<"ja" | "en", JudgeWords> = {
     noDefaultStated: "nobody sets it, and no default is stated for it either — the only thing confirmable here is that it is unset",
     noDefaultReported: (seen) =>
       `no default is stated for it, so there is nothing to compare the ${seen} the product reports against (a product reports the fields nobody set, too)`,
+    basisNote: {
+      declared: " (confirmed unset; the default itself is a value declared in the product's code, not one verified on a running product)",
+      documented: " (confirmed unset; the default itself is what the product's documentation states, not a value verified on a running product)",
+    },
     secretNoExpectation: "the value is marked secret, so the plan carries no expectation to check it against",
     absentPass: "confirmed gone (shipped by the distribution, not set by this project)",
     absentFail: (path) => `still present in ${path} (a setting this project removes)`,
@@ -1088,7 +1097,7 @@ export function judgeFiles(
           setBy === undefined
             ? unstatedDefault(item)
               ? { target, at, evidence, status: "not_run", reason: t.noDefaultStated }
-              : { target, at, evidence, status: "pass", detail: t.fromFile }
+              : { target, at, evidence, status: "pass", detail: t.fromFile + basisNoteFor(item, t) }
             : {
                 target, at,
                 evidence: { ...setBy.where, ...(setBy.line === undefined ? {} : { line: setBy.line }) },
@@ -1289,6 +1298,27 @@ function documentsOf(obs: { hosts: Record<string, ObservedHost>; documents?: Obs
 }
 
 // Which document answers a sheet's rows, and where in it each row sits.
+// WHAT A PASS ON SILENCE ESTABLISHED, in the words of the record.
+//
+// An unset row's check has two halves: the deployed system does not set the key
+// (observed, every time) and therefore value V applies (only ever as strong as
+// where V came from). A verdict that says "OK" and nothing else asserts both,
+// and the second half was measured wrong for 6 of 36 keys of one product whose
+// dictionary took its defaults from a registry in the product's code.
+//
+// So the verdict stays — what was checked WAS checked, and turning 91% of a
+// real delivery's unset-row checks into "not run" would leave a reader with
+// nothing to act on, including for the products where no instrument to do
+// better exists — and the detail says which half it covers. `applied` and
+// `shipped` add nothing: those ARE statements about a running system and a
+// shipped file, which is what the plain wording already claims.
+const basisNoteFor = (item: TestItem, t: JudgeWords): string =>
+  item.kind !== "default-in-force" || item.basis === undefined
+    ? ""
+    : item.basis === "applied" || item.basis === "shipped"
+      ? ""
+      : t.basisNote[item.basis];
+
 // An unset row and the DEFAULT it falls back to, as two separate questions.
 //
 // `defaultRow` is "nobody set this" — every check an unset row goes through
@@ -1413,7 +1443,7 @@ function answerByDocument(
     if (seen === undefined) {
       return unstatedDefault(item)
         ? [{ target, at, evidence, status: "not_run", reason: t.noDefaultStated }]
-        : [{ target, at, evidence, status: "pass", detail: doc.how ?? t.fromDocument }];
+        : [{ target, at, evidence, status: "pass", detail: (doc.how ?? t.fromDocument) + basisNoteFor(item, t) }];
     }
     if (expected === undefined) {
       // A product's report is NOT a file: it includes the fields nobody set,

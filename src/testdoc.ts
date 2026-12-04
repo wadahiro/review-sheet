@@ -55,6 +55,7 @@ type Words = {
   functionalHead: string; functionalLead: string; consentNeeded: string;
   count: string; done: string; todo: string; result: string; unstated: string;
   defaults: (n: number, ok: number, ng: number, notRun: number) => string;
+  defaultsBasis: (weak: number, unstated: number) => string;
   ranAt: (at: string, hosts: string) => string; notRunYet: string;
   excludedHead: string; excludedCols: string[]; taxonomyCols: string[];
   excludedNone: string;
@@ -104,6 +105,17 @@ const T: Record<TestDocLang, Words> = {
       // 自体が検査していない行を検査済みに見せる。
       (notRun > 0 ? `うち ${notRun} 項目は確認できていない（理由は各行に出る）。` : "") +
       "個々の行はパラメータシート側に出る。",
+    // この一文がこれらの行の代弁なので、何が確認できて何が確認できていない
+    // かはここで言う。行ごとに書くと同じ文が数千行に並び、肝心な行が埋もれる。
+    defaultsBasis: (weak, unstated) =>
+      "ただし確認したのは「設定されていない」ことであり、既定値そのものを稼働中の製品で検証した項目ではない: " +
+      [
+        weak > 0 ? `${weak} 項目は製品のコード内の宣言またはドキュメント記載に基づく` : undefined,
+        unstated > 0 ? `${unstated} 項目は既定値の根拠が辞書に記載されていない` : undefined,
+      ]
+        .filter((x) => x !== undefined)
+        .join("、") +
+      "。",
     ranAt: (at: string, hosts: string) => `実施日時: ${at} ／ 対象ホスト: ${hosts}`,
     notRunYet: "実施日時: — ／ 対象ホスト: — （未実施）",
     excludedHead: "対象外",
@@ -172,6 +184,18 @@ const T: Record<TestDocLang, Words> = {
       // makes the sentence itself the green check this release removed.
       (notRun > 0 ? `, of which ${notRun} could not be checked (each row says why)` : "") +
       `; each one appears on the parameter sheet.`,
+    // This sentence stands in for these rows, so what was and was not
+    // established is said here. Said per row instead, the same clause would
+    // run to thousands of lines and bury the few that matter.
+    defaultsBasis: (weak, unstated) =>
+      "What was confirmed is that nothing sets them, not the defaults themselves: " +
+      [
+        weak > 0 ? `${weak} rest on a declaration in the product's code or on its documentation` : undefined,
+        unstated > 0 ? `${unstated} on a default whose basis the dictionary does not state` : undefined,
+      ]
+        .filter((x) => x !== undefined)
+        .join(", ") +
+      ".",
     ranAt: (at: string, hosts: string) => `Run at: ${at} / hosts: ${hosts}`,
     notRunYet: "Run at: — / hosts: — (not run)",
     excludedHead: "Out of scope",
@@ -526,6 +550,13 @@ export function renderTestDoc(
           defaults.length - dAnswered.length
         )
       );
+      // …and WHAT those confirmations rest on. Counted over the items rather
+      // than the answers, because the question is about the plan's claims and
+      // is the same whether a row was answered yet.
+      const inForce = defaults.filter((i) => i.kind === "default-in-force");
+      const weak = inForce.filter((i) => i.basis === "declared" || i.basis === "documented").length;
+      const unstated = inForce.filter((i) => i.basis === undefined).length;
+      if (weak + unstated > 0) summaryBlock.push("", t.defaultsBasis(weak, unstated));
     }
   }
   blocks["test:summary"] = summaryBlock.join("\n");

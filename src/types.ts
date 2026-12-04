@@ -672,6 +672,29 @@ export type Category = {
   categories?: Category[];
 };
 
+// HOW a `default` is known — the strength of the evidence behind it, which the
+// one value slot cannot carry and which every consumer that judges an unset row
+// has to read.
+//
+// It exists because "default" turned out to mean several different things at
+// once across the dictionaries already shipped, and the weakest of them was
+// indistinguishable from the strongest on the sheet. Measured on one product's
+// component registry: of 36 defaults a registry DECLARED, 6 were not what the
+// product applies when the key is absent — a 17% error rate wearing the same
+// appearance as a value read off a running system.
+//
+//   applied     the product itself reports, or was made to show, the value it
+//               runs with when nothing sets the key
+//   shipped      read from a file the distribution installs (`defaults_from`
+//               names it) — what is in force for a policy that omits the key
+//   declared    a registry in the product's own code states it, and that
+//               registry is NOT shown to be what the read path consults
+//   documented  the product's manual or prose states it
+//
+// Not a provenance (that is who to trust for WORDING, per language) and not a
+// coverage (that is how much of the option space is listed).
+export type DefaultBasis = "applied" | "shipped" | "declared" | "documented";
+
 export type ParameterBase = {
   // IDENTITY. verify/apply resolve a row by it, every review target names it,
   // and it is what the configuration file actually calls this setting.
@@ -719,10 +742,18 @@ export type ParameterBase = {
   // dictionary — see DictionaryParam.presence. Display only: what the row IS
   // was settled at extraction.
   presence_label?: LangText;
-  // Where this row's `default` was read, when a distribution's shipped file
+// Where this row's `default` was read, when a distribution's shipped file
   // supplied it rather than the product's documentation — see
   // DictionaryDoc.defaults_from. Display only.
   default_from?: string;
+  // How strongly this row's `default` is known — see DefaultBasis. Filled by
+  // enrich from the same dictionary entry that supplied the default, and read
+  // by the test plan, which cannot otherwise tell a value measured on a running
+  // product from one a manual states. ABSENT means nobody stated it, which is
+  // deliberately not the same as `documented`: an unstamped dictionary and a
+  // manual-sourced one must stay distinguishable, or the report that names the
+  // unstamped ones has nothing to key on.
+  default_basis?: DefaultBasis;
   // One control of the product's own UI whose value is a TUPLE over several
   // rows — Keycloak's brute force setting is a four-way choice the API stores
   // as three fields, and no one of them carries the choice: `permanentLockout:

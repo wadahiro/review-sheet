@@ -5,7 +5,7 @@
 // resolve time, self-registering providers).
 
 import type { KeyTransformStep } from "./keytransform.js";
-import { pickLang, type CoveredBy, type LangText, type OutOfScope, type ParamOption } from "./types.js";
+import { pickLang, type CoveredBy, type DefaultBasis, type LangText, type OutOfScope, type ParamOption } from "./types.js";
 import { sharedRegistry } from "./registry.js";
 import type { Binding } from "./bind.js";
 
@@ -186,6 +186,12 @@ export type MetadataResult = {
   // DictionaryDoc.defaults_from. Travels with the default so a reader meets the
   // two together; a header cannot reach the person reading one row.
   default_from?: string;
+  // HOW STRONGLY this default is known — see types.ts's DefaultBasis. Travels
+  // with the default for the same reason `default_from` does: a row is read one
+  // row at a time, and a document-level claim cannot reach the person reading
+  // one. Resolved by the dictionary provider (the entry's own, else its
+  // document's), so nothing downstream repeats that precedence.
+  default_basis?: DefaultBasis;
   // The product's own word for "it is there", when this setting is recorded by
   // presence — see DictionaryParam.presence. Carried as the WORD alone: whether
   // a row IS presence is decided at extraction (a fact about the format), and a
@@ -268,6 +274,8 @@ export type ResolvedMetadata = {
   composite?: MetadataResult["composite"];
   // Where a default came from — see MetadataEntry.default_from.
   default_from?: string;
+  // How strongly this default is known — see MetadataEntry.default_basis.
+  default_basis?: DefaultBasis;
   // The product's word for presence — see MetadataEntry.presence_label.
   presence_label?: LangText;
   secret?: boolean;
@@ -280,7 +288,18 @@ export type ResolvedMetadata = {
 // Fields merged whole, field-level first-wins: the first (highest-priority)
 // provider to supply a defined value for the field claims it outright, same
 // as before this module gained per-language merging.
-const PLAIN_MERGE_FIELDS = ["default", "default_from", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
+const PLAIN_MERGE_FIELDS = ["default", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
+
+// WHAT A DEFAULT CAME WITH, and why it is not in the list above.
+//
+// `default_from` says which file a default was read from and `default_basis`
+// how strongly it is known (see MetadataEntry): both are statements ABOUT a
+// particular default, and merged field-wise they could describe a different
+// one. Nothing can split them today — only the dictionary provider supplies
+// any of the three — but field-wise first-wins is exactly how a higher-priority
+// provider's default would end up wearing the dictionary's "measured", which
+// is the claim this whole field exists to stop being free.
+const DEFAULT_COMPANIONS = ["default_from", "default_basis"] as const;
 
 // LangText fields merged per language KEY rather than as a whole (see below)
 // — the reason this module exists: a project's own metadata file may now
@@ -413,6 +432,14 @@ export function resolveMetadata(
       // Field types are heterogeneous (string | object); assign per-field.
       (merged as Record<string, unknown>)[field] = value;
       count++;
+      // …and whatever describes THIS default rides along with it, from the same
+      // result, so no later provider can describe a default it did not supply.
+      if (field === "default") {
+        for (const companion of DEFAULT_COMPANIONS) {
+          const v = result[companion];
+          if (v !== undefined) (merged as Record<string, unknown>)[companion] = v;
+        }
+      }
     }
 
     for (const field of LANG_FIELDS) {

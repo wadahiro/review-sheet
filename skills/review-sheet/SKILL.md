@@ -3512,8 +3512,21 @@ applies** when the key is absent. A registry's `defaultValue` is often what a
 product's admin console PRE-FILLS INTO A FORM, which the server then stores —
 a different fact from what the server does with a key nobody stored at all.
 
-Absent is read as `documented`, the weakest class, and reported rather than
-refused: no dictionary written before the field carries it.
+Absent is read as **nobody stated it**, which is deliberately NOT the same as
+`documented`: an unstamped dictionary and a manual-sourced one are different
+facts, and the report that names the unstamped ones has to have something to
+key on.
+
+**What a verdict may claim.** An unset row's check has two halves — the deployed
+system does not set the key (observed every time) and therefore value V applies
+(only ever as strong as where V came from). The verdict stays `pass`, because
+what was checked was checked; the DETAIL says which half it covers, for a basis
+of `declared` or `documented`. `applied` and `shipped` add nothing, being
+statements about a running system and a shipped file already. A basis nobody
+stated adds nothing PER ROW and is counted once in the record's defaults
+summary instead — the clause would otherwise land on every unset row of every
+record at once (2,396 of them on one real delivery), which is how the few that
+matter get buried.
 
 Two states are **not** defaults and have fields of their own, because
 publishing them as defaults is how a sheet asserts a value the product does not

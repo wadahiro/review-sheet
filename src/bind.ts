@@ -30,6 +30,7 @@ import { parseSteps } from "./structural.js";
 import { makeKeyTransformer, type KeyTransformer, type KeyTransformStep } from "./keytransform.js";
 import type { DictionaryBinding, LangProvenance } from "./metadata.js";
 import { findDictionary, resolveVariantDefaults, type DictionaryDoc, type DictionaryParam } from "./providers/dictionary.js";
+import type { DefaultBasis } from "./types.js";
 
 // How a key ended up bound, in the order bindKey() tries them:
 //   alias      - the project's own `dict_key` declaration, matched verbatim.
@@ -141,6 +142,11 @@ export type Binding = {
   // the binding for the same reason `docProvenance` is: it is a fact about the
   // document a row bound to, and the row is where it has to be readable.
   defaultsFrom?: string;
+  // The binding document's own basis for its defaults — see
+  // DictionaryDoc.defaults_basis. Carried for the same reason as the two
+  // fields above, and resolved against the entry's own by the dictionary
+  // metadata provider, so that precedence lives in exactly one place.
+  defaultsBasis?: DefaultBasis;
 };
 
 export type BindMatch = { product: string; version: string; dictKey: string };
@@ -483,6 +489,7 @@ export function bindKey(key: string, dictKey: ProjectDictKey, sources: readonly 
         ...(source.binding.lang === undefined ? {} : { lang: source.binding.lang }),
         docProvenance: source.doc.provenance,
         defaultsFrom: source.doc.defaults_from,
+        defaultsBasis: source.doc.defaults_basis,
       };
     }
     return ambiguousError(key, method, unique);
