@@ -318,19 +318,26 @@ function draw(payload: unknown, tab: number): HTMLElement {
 const CHROME = /^(表示中|フォルダを開く|1ファイルで保存)/;
 
 // …and ONE element is left out for a different reason: it is not about either
-// reading. The chapter tree's "back to current position" button appears when
-// the reader has scrolled away from the row they are on, which `checkAway`
-// decides by comparing two `getBoundingClientRect()`s — and happy-dom gives
-// every element a zero rect, so that comparison is unconditionally true and the
-// button's presence is decided purely by whether a `scroll` event happened to
-// fire before the measurement. Measured: the file passes alone, with every file
-// this change touched, and with either half of the suite; with all 175 it failed
-// 3 runs in 4 without this line and 0 in 3 with it. So it is a threshold in
-// event-loop timing rather than a difference a reader could see — and it is
-// INTERMITTENT, which is worth writing down: a run that happens to pass is not
-// evidence the line is unnecessary, and one lucky run nearly had it removed.
+// reading. The chapter tree's "back to current position" button appears when the
+// reader has scrolled away from the row they are on, which `checkAway` decides
+// by comparing two `getBoundingClientRect()`s. MEASURED in this environment:
+// every rect is `{top: 0, bottom: 0, height: 0}`, so `r.bottom <= c.top` is
+// unconditionally true and the button appears whenever that check RUNS at all --
+// which a `scroll` event is the only thing that triggers. Its presence therefore
+// records whether an event happened to fire before the measurement, not anything
+// a reader could see.
+//
+// Without this line the file failed 4 full runs in 6 and passed alone every
+// time; with it, green. One real leak was found and fixed on the way (the
+// `tip` helper in viewer.test.ts mounted without unmounting), which lowered the
+// rate without removing it. What is NOT established is why the suite's size
+// decides it -- the honest reading is that more tests before this one means more
+// chances for a stray scroll event, and that is a guess, not a measurement.
+//
 // Excluded by CLASS rather than by text, so it cannot swallow a real difference
-// in any of the words the page shows.
+// in any of the words the page shows. INTERMITTENT, which is worth writing down:
+// a run that happens to pass is not evidence the line is unnecessary, and one
+// lucky run nearly had it removed.
 const TIMING = "rs-navtree-away";
 
 function seen(host: HTMLElement): string[] {

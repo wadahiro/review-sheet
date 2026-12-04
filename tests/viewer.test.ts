@@ -5424,7 +5424,16 @@ describe("how strongly an unset row's default is known", () => {
     await showUnsetRows(host);
     const tag = host.querySelector(".rs-origin-tag") as HTMLElement | null;
     if (tag === null) throw new Error("no origin tag on the unset row");
-    return tag.getAttribute("title") ?? "";
+    const title = tag.getAttribute("title") ?? "";
+    // TORN DOWN before returning, for the reason at the top of this file: a
+    // detached-but-not-unmounted App keeps its effects live and goes on writing
+    // the document's address. A test that asks for two tips left two of them
+    // doing so, and it showed up TWO FILES AWAY as `set-parity` reporting a nav
+    // tree that had lost the reader's position -- 3 full runs in 4, and never
+    // when either file ran alone. The teardown belongs here and not in each
+    // caller: the helper is what mounts, so every caller is covered at once.
+    clearMounted();
+    return title;
   };
 
   it("qualifies a default read from a declaration inside the product", async () => {
@@ -5470,3 +5479,4 @@ describe("how strongly an unset row's default is known", () => {
     expect(t).toContain("does not say how that default was established");
   });
 });
+
