@@ -46,7 +46,14 @@ const READING: Record<string, string> = {
 const dict = (docBasis: string, entryBasis = ""): string => {
   const ids = Object.keys(READING).filter((id) => (docBasis + entryBasis).includes(id));
   const readings = ids.length === 0 ? "" : `readings:\n${ids.map((id) => READING[id]).join("\n")}\n`;
-  return `
+  // A document citing a reading for `shipped` carries SHIPPED values, not
+  // defaults — the loader refuses a `packaged` reading credited for a default,
+  // which is the logrotate conflation (a man page documents `rotate` as 0 and
+  // the file the package installs sets 4). The value in force is still the
+  // shipped one, so these rows keep saying `packaged`; what changed is that the
+  // document no longer claims the product applies it when the key is absent.
+  const field = (docBasis + entryBasis).includes("shipped:") ? "shipped" : "default";
+  const body = `
 product: demodb
 version: "1"
 provenance: extracted
@@ -67,6 +74,7 @@ parameters:
     group: Connections
 ${entryBasis}
 `;
+  return field === "default" ? body : body.replace(/^(    )default:/gm, `$1${field}:`);
 };
 
 const model = (docBasis: string, entryBasis = ""): ParameterSheetInput => {
@@ -156,7 +164,7 @@ describe("from the dictionary to the row", () => {
   // rows while being dropped from every materialized one — which is where a
   // full-inventory dictionary's rows come from in the first place.
   it("carries the file a shipped default was read from onto a materialized row", () => {
-    const m = model("sources: { default: pkg }");
+    const m = model("sources: { shipped: pkg }");
     const file = "/etc/demodb/demodb.conf as the package installs it";
     expect(rowOf(m, "work_mem")!.default_from).toBe(file);
     expect(rowOf(m, "db_max_conn")!.default_from).toBe(file);
@@ -176,7 +184,7 @@ describe("onto the plan, which travels without the model", () => {
     buildTestPlan(input).plan.items.find((i) => i.target.key === key);
 
   it("carries the basis on the item that rests on it", () => {
-    expect(itemFor(model("sources: { default: pkg }"), "work_mem")!.basis).toBe("packaged");
+    expect(itemFor(model("sources: { shipped: pkg }"), "work_mem")!.basis).toBe("packaged");
   });
 
   // A row this project SETS is checked against its own value, so no default is
@@ -205,7 +213,7 @@ describe("into the words of the verdict", () => {
   // be the tool explaining itself on every row for no gain.
   it("adds nothing to a default something OBSERVED", () => {
     expect(verdict(model("sources: { default: run }"), "work_mem").detail).toBe("deployed file");
-    expect(verdict(model("sources: { default: pkg }"), "work_mem").detail).toBe("deployed file");
+    expect(verdict(model("sources: { shipped: pkg }"), "work_mem").detail).toBe("deployed file");
   });
 
   // …and nothing per row when nobody stated a basis, which is EVERY row of

@@ -598,6 +598,16 @@ export function parseDictionary(path: string, content: string): DictionaryDoc {
     if (field === "default" && r.method === "registry" && r.corroborated_by === undefined) {
       return `cites ${id} (registry) for its default with no \`corroborated_by\` — what a registry declares and what the read path applies are the same thing only where the read path consults it, and nothing here says anyone checked`;
     }
+    // The mirror of the rule below, and the one this whole shape exists for.
+    // `packaged` is an OBSERVED method, so a default citing it would carry no
+    // qualifier anywhere — the strongest claim a row can make — on evidence that
+    // says only what the DISTRIBUTION put in a file. That is the conflation
+    // measured on a real pair: a man page documents `rotate` as 0 and the
+    // shipped /etc/logrotate.conf sets 4, and the 4 was published as the
+    // product's own default. `shipped` is the field for it, and it exists.
+    if (field === "default" && r.method === "packaged") {
+      return `cites ${id} (packaged) for its default — a value a package installs into a file is \`shipped\`, never what the product applies when the key is absent`;
+    }
     if (field === "shipped" && r.method !== "packaged") {
       return `cites ${id} (${r.method}) for \`shipped\`, which is by definition a value read from a file the package installs`;
     }
