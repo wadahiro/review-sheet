@@ -3346,9 +3346,16 @@ type PivotRow = {
 function pivotSheet(sheet: SheetData["sheets"][number]): { components: CategoryData[]; rows: PivotRow[] } {
   const components = sheet.categories ?? [];
   const rows = new Map<string, PivotRow>();
+  // Joined by KEY where the sheet says so (Sheet.compare_by_key), wherever
+  // each component files it: a comparison whose sides are different PRODUCTS
+  // brings two grouping vocabularies, and a path in the id makes two rows of
+  // the one setting they both have. The PATH kept is the first component's
+  // that holds the row — components are in the sheet's declared order, so
+  // that is a stated choice and not whichever happened to be walked last.
+  const byKey = sheet.compare_by_key === true;
   for (const component of components) {
     const add = (p: ParamData, path: string[]): void => {
-      const id = `${path.join("/")}::${p.key}`;
+      const id = byKey ? p.key : `${path.join("/")}::${p.key}`;
       const row = rows.get(id) ?? { key: p.key, path, byComponent: new Map() };
       row.byComponent.set(component.name, p);
       rows.set(id, row);

@@ -33,6 +33,7 @@ import {
   labelForSheet,
   groupForSheet,
   compareComponentsForSheet,
+  compareByKeyForSheet,
   compareInstancesForSheet,
   declaredComponentsForSheet,
   groupsByFile,
@@ -2814,6 +2815,7 @@ export function assembleSheetsWithReport(
     const sheetLabel = labelForSheet(projectMeta, si.name);
     const sheetGroup = groupForSheet(projectMeta, si.name);
     const compareComponents = compareComponentsForSheet(projectMeta, si.name);
+    const compareByKey = compareByKeyForSheet(projectMeta, si.name);
     // Which environment of one component answers which of another. Validated
     // and applied below, once the sheet's own instances are known.
     const comparePairs = compareInstancesForSheet(projectMeta, si.name);
@@ -2848,7 +2850,28 @@ export function assembleSheetsWithReport(
       );
     }
     const drafts = buildDrafts(si, opts.hooks, underKey);
+    // The components a materializing binding DECLARES count here too, even
+    // though its rows do not exist yet: materialize runs further down, and
+    // everything between — whether the component level is shown at all, and
+    // which component files the rows — is decided from this set. A sheet whose
+    // only components come from dictionaries would otherwise have them
+    // collapsed away before they were built, and read as one column.
+    //
+    // The declaration is admissible because it is the build's own, and it is
+    // held to afterwards: a declared component that materialize then produced
+    // nothing for is an error (see the check after the materialize loop), so
+    // this cannot leave a column nobody filled.
     const components = new Set(drafts.map((d) => d.component).filter((c): c is string => c !== undefined));
+    // Read off the DECLARATION rather than off `sheetDictionaries`, which is
+    // expanded from this very set further down (`expandPerComponent`) and so
+    // cannot be consulted here. A `per_component` binding is skipped for the
+    // same reason: it names no component of its own, it takes the sheet's.
+    // The same two statements the guard below requires: a materializing binding
+    // names the column, and the SHEET lists it. Counting one without the other
+    // would let a typo'd scope reach every decision this set drives.
+    for (const b of opts.dictionaries?.[si.name] ?? [])
+      if (!isPerComponent(b) && b.materialize && b.component !== undefined && (si.componentOrder ?? []).includes(b.component))
+        components.add(b.component);
     componentLevel.set(si.name, { shows: components.size > 1, only: components.size === 1 ? [...components][0] : undefined });
     // The other half of the same two-way check `component: names:` has: a
     // sheet.yml block for a component this sheet never produced. It needs its
@@ -2983,10 +3006,26 @@ export function assembleSheetsWithReport(
     const sheetComponents = new Set(drafts.map((d) => d.component).filter((c): c is string => c !== undefined));
     for (const dictBinding of sheetDictionaries) {
       const scope = dictBinding.component;
-      if (scope !== undefined && !sheetComponents.has(scope)) {
+      // …unless the binding MATERIALIZES into a column the sheet DECLARED. That
+      // is a whole comparison this recipe could not express: both sides of a
+      // migration read from dictionaries and neither has a file in the
+      // repository — the incumbent's config was never checked in, the target is
+      // a managed engine whose settings its provider passes through — so the
+      // ledger is the column's only possible source.
+      //
+      // `component_order` is what tells that apart from a TYPO, which by name
+      // alone it cannot be: both are a component no row of the sheet has. The
+      // sheet listing its columns is a second, independent statement, and a
+      // misspelling appears in exactly one of the two places. Without this the
+      // exception silently grew a phantom column from a slip of the keyboard —
+      // caught by the test that has guarded that typo since before this.
+      const supplies =
+        dictBinding.materialize !== undefined && scope !== undefined && (si.componentOrder ?? []).includes(scope);
+      if (scope !== undefined && !sheetComponents.has(scope) && !supplies) {
         throw new Error(
           `assemble: sheet "${si.name}" binds ${dictBinding.product}@${dictBinding.version} to component "${scope}", ` +
-            `which this sheet has no rows for (components: ${[...sheetComponents].join(", ") || "none"})`
+            `which this sheet has no rows for (components: ${[...sheetComponents].join(", ") || "none"})` +
+            ` — add \`materialize\` if the dictionary is meant to SUPPLY that component's rows`
         );
       }
     }
@@ -3043,7 +3082,18 @@ export function assembleSheetsWithReport(
         );
       }
       const hostWide = dictBinding.component === undefined && outside && !inside;
-      const targets: [string | undefined, Set<string> | undefined][] = hostWide ? [[undefined, undefined]] : expansions;
+      // A scoped binding whose component no draft produced expands into THAT
+      // component, creating it: an empty covered set, since no row of the
+      // sheet is in it yet, so the whole dictionary becomes its ledger.
+      const makes =
+        dictBinding.component !== undefined &&
+        !sheetComponents.has(dictBinding.component) &&
+        (si.componentOrder ?? []).includes(dictBinding.component);
+      const targets: [string | undefined, Set<string> | undefined][] = makes
+        ? [[dictBinding.component, new Set<string>()]]
+        : hostWide
+          ? [[undefined, undefined]]
+          : expansions;
       for (const [component, componentKeys] of targets) {
         if (dictBinding.component !== undefined && dictBinding.component !== component) continue;
         const materialized = materializeDrafts(
@@ -3151,7 +3201,11 @@ export function assembleSheetsWithReport(
       const joinIds = new Map<string, Set<string>>();
       for (const component of categories) {
         const add = (key: string, path: string[]): void => {
-          const id = `${path.join("/")}\u0000${key}`;
+          // The KEY alone where the sheet says its components are joined by it:
+          // two products describing the same setting group it in vocabularies
+          // of their own, so a path in the id finds nothing shared however
+          // completely the keys agree.
+          const id = compareByKey ? key : `${path.join("/")}\u0000${key}`;
           joinIds.set(id, (joinIds.get(id) ?? new Set()).add(component.name));
         };
         const walk = (cats: Category[] | undefined, path: string[]): void => {
@@ -3264,6 +3318,9 @@ export function assembleSheetsWithReport(
       // it never reached the viewer at all — the declaration parsed, the check
       // above ran, and the sheet still opened stacked with a button on it.
       ...(compareComponents ? { compare_components: compareComponents } : {}),
+      // Carried onto the sheet so the viewer's pivot joins the same way this
+      // check just verified it could — two joins that must agree.
+      ...(compareByKey ? { compare_by_key: true } : {}),
       ...(comparePairs === undefined ? {} : { compare_instances: comparePairs }),
       // The declared axis travels with the sheet: the viewer must not have to
       // guess it from which rows happen to have per-environment values.

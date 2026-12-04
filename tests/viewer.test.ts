@@ -879,6 +879,58 @@ describe("viewer: components side by side", () => {
     return host;
   }
 
+  // A comparison whose two sides are different PRODUCTS: each groups the
+  // setting they share under a heading of its own, so a join on the category
+  // path makes two half-blank rows out of the one row a reader came for. The
+  // sheet says to join by KEY instead, and the pivot has to honour the same
+  // declaration the assembler verified it could.
+  describe("and joined by key where the sides group differently", () => {
+    const BY_KEY = {
+      metadata: { title: "t" },
+      sheets: [
+        {
+          name: "db",
+          compare_components: true,
+          compare_by_key: true,
+          categories: [
+            {
+              name: "14.5",
+              // The incumbent's own grouping — the only side that has one.
+              categories: [{ name: "Autovacuum", params: [{ key: "naptime", value: "60", description: "d" }] }],
+            },
+            {
+              name: "16",
+              // The managed engine reports no grouping at all.
+              categories: [{ name: "Uncategorized", params: [{ key: "naptime", value: "5", description: "d" }] }],
+            },
+          ],
+        },
+      ],
+    };
+    const byKeyPayload = { metadata: BY_KEY.metadata, versions: [{ version: "current", sheets: BY_KEY.sheets }] };
+
+    it("makes ONE row carrying both columns", async () => {
+      openSheetTab();
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      render(h(Root, { payload: byKeyPayload, reviewEnabled: true, initialLang: "ja", server: false }), host);
+      const toggle = host.querySelector(".rs-compare-toggle input") as HTMLInputElement;
+      if (!toggle) throw new Error("side-by-side toggle not offered");
+      toggle.click();
+      await Promise.resolve();
+      const rows = [...host.querySelectorAll(".rs-pivot tbody tr")].filter(
+        (tr) => (tr.querySelector(".rs-col-key")?.textContent ?? "").trim() === "naptime"
+      );
+      // Without the key join this is 2 — one per heading, each blank in the
+      // other's column, which is the sheet failing at the one thing it is for.
+      expect(rows).toHaveLength(1);
+      const text = rows[0]!.textContent ?? "";
+      expect(text).toContain("60");
+      expect(text).toContain("5");
+      expect(rows[0]!.className).toContain("rs-pivot-differs");
+    });
+  });
+
   it("puts one column per component", async () => {
     const host = await mountPivot();
     const heads = [...host.querySelectorAll(".rs-pivot th")].map((e) => (e.textContent ?? "").trim());

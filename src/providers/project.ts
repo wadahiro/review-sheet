@@ -131,6 +131,14 @@ export type ProjectMetaSheetDoc = {
   // how a feature's settings once ended up split across two tabs there).
   //
   // Undeclared = the whole path, which is what every sheet had before.
+  // Join this sheet's components by KEY, wherever each files it. For a
+  // comparison whose two sides are different PRODUCTS — an incumbent
+  // PostgreSQL against the managed engine replacing it — each brings its own
+  // grouping vocabulary, and a join on the category path finds nothing in
+  // common however much the keys agree. `categories_from` cannot answer it:
+  // it resolves a row's category through that row's own binding, and a row
+  // materialized into one component has no binding in the other.
+  compare_by_key?: boolean;
   category_depth?: number;
   // Kept ONLY so a sheet still declaring it fails loudly: its meaning inverted
   // when the file layout became the default, and a key that silently means the
@@ -304,7 +312,7 @@ function checkNav(doc: unknown, path: string): void {
 // listed here to keep this from claiming it first.
 const DOC_FIELDS = ["categories", "under_key", "label", "layout", "category_depth", "params", "sheets", "groups", "numbering", "nav"] as const;
 const SHEET_FIELDS = [
-  "categories", "under_key", "group", "compare_components", "compare_instances", "layout", "category_depth",
+  "categories", "under_key", "group", "compare_components", "compare_instances", "compare_by_key", "layout", "category_depth",
   "group_by", "categories_from", "label", "params", "components",
 ] as const;
 const COMPONENT_FIELDS = ["params"] as const;
@@ -390,6 +398,7 @@ export function loadProjectMeta(path: string, readFile: (path: string) => string
         ...(s?.compare_components ? { compare_components: s.compare_components === "always" ? ("always" as const) : true } : {}),
         ...(s?.compare_instances === undefined || s.compare_instances.length === 0 ? {} : { compare_instances: s.compare_instances }),
         ...(s?.layout ? { layout: s.layout } : {}),
+        ...(s?.compare_by_key !== undefined ? { compare_by_key: s.compare_by_key } : {}),
         ...(s?.category_depth !== undefined ? { category_depth: s.category_depth } : {}),
         ...(s?.categories_from ? { categories_from: s.categories_from } : {}),
         ...(s?.components ? { components: s.components } : {}),
@@ -522,6 +531,13 @@ export function categoriesForSheet(doc: ProjectMetaDoc, sheet: string | undefine
 }
 
 // Whether this sheet declares its components comparable (Sheet.compare_components).
+// Whether this sheet's components are joined by KEY rather than by category
+// path — see the per-sheet `compare_by_key`.
+export function compareByKeyForSheet(doc: ProjectMetaDoc, sheet: string | undefined): boolean {
+  if (!doc.sheets || sheet === undefined) return false;
+  return doc.sheets[sheet]?.compare_by_key === true;
+}
+
 export function compareComponentsForSheet(doc: ProjectMetaDoc, sheet: string | undefined): boolean | "always" {
   return (doc.sheets && sheet !== undefined ? doc.sheets[sheet]?.compare_components : undefined) ?? false;
 }

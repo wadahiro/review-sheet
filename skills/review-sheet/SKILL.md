@@ -1933,6 +1933,54 @@ stays `dev: 9090`, and the legend carries the mapping.
 It is display only. Nothing about what is compared, joined or judged changes —
 "the paired value moved" is a different question, for whoever asks it.
 
+**Where the two sides are different PRODUCTS, join by key.** A migration that
+replaces one product with another — an incumbent PostgreSQL against the managed
+engine taking over from it — has two dictionaries that group their settings in
+vocabularies with nothing to do with each other, and one of them often groups
+nothing at all. The columns are then joined on a category path they never
+share, and the row a reader came for arrives as two half-blank rows:
+
+```yaml
+"database upgrade":
+  compare_components: always
+  # The key is what the two products genuinely share.
+  compare_by_key: true
+  # …and the headings come from whichever side HAS a grouping.
+  categories_from: "14.5"
+```
+
+`categories_from` alone cannot do it. It resolves a row's category through that
+row's own binding, and a row materialized into one column has no binding in the
+other — so the second column keeps its own heading however the sheet is filed.
+Both declarations are needed, and the build says so rather than guessing.
+
+**Both columns may come from the dictionaries alone.** Where neither side has a
+file in the repository — the incumbent's config was never checked in, the
+replacement is a managed service whose settings its provider passes through —
+the ledger IS the column. A materializing binding may then name a component no
+row of the sheet has, provided the sheet also LISTS it in `component_order`:
+
+```yaml
+  - name: database upgrade
+    recipe: layered
+    # The sheet's own statement of its columns. A materializing binding may
+    # supply a column only if it appears here — otherwise a misspelled
+    # `component:` would silently grow one, since by name a typo and a
+    # deliberate new column are the same thing.
+    component_order: ["14.5", "16"]
+    dictionaries:
+      - { product: postgresql, version: "14.5", component: "14.5", materialize: true }
+      - product: aurora-postgresql
+        version: "16"
+        component: "16"
+        # Where the new side's dictionary records a default for only some of
+        # its keys, include the rest: a key the product HAS but states no
+        # default for is otherwise absent from its column, which reads exactly
+        # like a setting the product does not have — the one thing the sheet is
+        # read to learn.
+        materialize: { includeNoDefault: true }
+```
+
 **…and a delivery cannot narrow the comparison to one side.** `generate
 --instances poc` says which environment the handover covers, and for an ordinary
 sheet that is the whole answer. Here it would leave a column of values facing a
@@ -2693,6 +2741,7 @@ fails when one of them is missing from this section):
 | sheet | `under_key:` | the provenance sub-line column — `id` + bilingual label |
 | sheet | `compare_components:` | this sheet's components are comparable side by side — `true` for a toggle, `always` to open that way with no toggle |
 | sheet | `compare_instances:` | which environment answers which, where the components being compared share no environment name — a list of pairs, old side first: `[[dev, local], [prod, poc]]`. Display only: the stacked lines take that order, so line k of one column is line k of the next, and the correspondence is printed under the title rather than left to be inferred. An environment in no pair is kept and reported; a name the sheet does not have, or one in two pairs, fails the build |
+| sheet | `compare_by_key:` | join this sheet's components by KEY, wherever each files it. For a comparison whose two sides are different PRODUCTS — an incumbent against the managed service replacing it — each dictionary brings its own grouping vocabulary and one of them often groups nothing at all, so a join on the category path finds nothing in common however completely the keys agree. `categories_from:` cannot answer it: that resolves a category through the ROW's own binding, and a row materialized into one column has no binding in the other. Both are needed together, and the build says which is missing |
 | sheet | `categories_from:` | which component's dictionary decides where every row is filed, when the components disagree (two releases of one product); required on such a sheet — see "A sheet that exists only to compare" |
 | sheet | `components:` | per-COMPONENT `params:`, for a sheet whose rows are named by the product's own field |
 | sheet | `params:` | the rows themselves |
