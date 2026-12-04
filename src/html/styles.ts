@@ -1187,6 +1187,14 @@ code {
   box-shadow: inset 3px 0 0 var(--rs-warning, #f59e0b);
 }
 
+/* Present in one column and not the others. A finding, but a quieter one than
+   a disagreement: on a comparison of two products most of the rows are of this
+   kind, and in the warning colour they hid the handful that disagree. Muted,
+   and narrower, so the two read as different things at a glance. */
+.rs-pivot-onesided > .rs-col-key {
+  box-shadow: inset 2px 0 0 var(--rs-border, #d1d5db);
+}
+
 /* The side-by-side table scrolls INSIDE itself. Without a scroller of its own
    a table this wide overflows the page, so the whole document scrolls
    sideways — carrying the sheet header, the headings and the sticky bar with

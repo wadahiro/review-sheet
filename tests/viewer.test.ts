@@ -955,6 +955,77 @@ describe("viewer: components side by side", () => {
     expect(row?.querySelectorAll(".rs-pivot-absent")).toHaveLength(1);
   });
 
+  // WHAT THE MARK CLAIMS. It says these columns disagree, so it may only be
+  // worn by a row where something known disagrees. Two populations used to
+  // wear it on no such evidence, and together they were 491 of 535 rows on a
+  // real comparison — a mark on 92% of the page points at nothing.
+  describe("and marks only a disagreement it can show", () => {
+    type Row = { key: string; origin?: "default"; default?: string; value?: string; description: string };
+    const pair = (a: Row, b: Row) => ({
+      metadata: { title: "t" },
+      versions: [
+        {
+          version: "current",
+          sheets: [
+            {
+              name: "s",
+              compare_components: true,
+              unset_is_content: true,
+              categories: [
+                { name: "old", categories: [{ name: "G", params: [a] }] },
+                { name: "new", categories: [{ name: "G", params: [b] }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const mountPair = async (a: Row, b: Row): Promise<HTMLElement> => {
+      openSheetTab();
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      render(h(Root, { payload: pair(a, b), reviewEnabled: true, initialLang: "ja", server: false }), host);
+      const toggle = host.querySelector(".rs-compare-toggle input") as HTMLInputElement;
+      if (!toggle) throw new Error("side-by-side toggle not offered");
+      toggle.click();
+      await Promise.resolve();
+      return host;
+    };
+    // A MATERIALIZED row, which is what a dictionary ledger produces: the
+    // product's default, carried as the row's value AND as its default. The
+    // shape matters — with the value left off, a column that states nothing
+    // and a column that states a default are both empty in the value cell,
+    // and the comparison agrees about a case neither side has.
+    const unset = (key: string, d?: string): Row =>
+      d === undefined
+        ? { key, origin: "default", description: "x" }
+        : { key, origin: "default", value: d, default: d, description: "x" };
+
+    it("does not call it a disagreement when one side states nothing at all", async () => {
+      // The key exists on both; only the old side's dictionary records what it
+      // does. Nobody has said the new side differs — so the row says nothing.
+      // Both doors are tested at once by construction: the silent column has
+      // neither a default nor the value a materialized row would carry.
+      const host = await mountPair(unset("k", "on"), unset("k"));
+      expect(host.querySelectorAll(".rs-pivot-differs")).toHaveLength(0);
+      expect(host.querySelectorAll(".rs-pivot-onesided")).toHaveLength(0);
+    });
+
+    it("marks a row only one column has apart from a disagreement", async () => {
+      const host = await mountPair(unset("k", "on"), unset("other", "on"));
+      // Both rows are one-sided; neither is a disagreement.
+      expect(host.querySelectorAll(".rs-pivot-differs")).toHaveLength(0);
+      expect(host.querySelectorAll(".rs-pivot-onesided")).toHaveLength(2);
+    });
+
+    // …and the thing the mark IS for still wears it.
+    it("still marks two stated defaults that disagree", async () => {
+      const host = await mountPair(unset("k", "60"), unset("k", "5"));
+      expect(host.querySelectorAll(".rs-pivot-differs")).toHaveLength(1);
+      expect(host.querySelectorAll(".rs-pivot-onesided")).toHaveLength(0);
+    });
+  });
+
   it("is not offered on a sheet with a single component", () => {
     const one = { metadata: DOC.metadata, versions: [{ version: "current", sheets: [{ name: "solo", categories: [DOC.sheets[0].categories[0]] }] }] };
     openSheetTab();

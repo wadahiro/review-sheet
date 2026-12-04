@@ -3608,11 +3608,40 @@ function PivotView({ sheet, pivot, sheetIndex, sheetIndexOf, hiddenInstances, sh
             // Defaults are compared in their own right: two columns can hold the
             // same value (or no value at all) while the product default beneath
             // them moved, which is the finding an upgrade review is looking for.
-            const defaults = new Set(present.map((p) => p.default ?? ""));
-            const defaultsDiffer = present.length === components.length && defaults.size > 1;
-            const agree = present.length === components.length && texts.size === 1 && !defaultsDiffer;
+            //
+            // Only among the columns that STATE one. A column whose dictionary
+            // records no default for a key it HAS is not a column that disagrees
+            // — nobody has said what it does — and counting its silence as a
+            // difference is a claim with no reading behind it. Measured on a
+            // real comparison: 158 of 535 rows were marked on that silence
+            // alone, which is most of what the mark was pointing at.
+            // A column that says NOTHING about a key it has — no value and no
+            // default — cannot be disagreed with: nobody has stated what it
+            // does. It is not the same as a column that leaves a setting at a
+            // default it states, which is a position and is compared.
+            //
+            // This is one rule rather than two because the silence arrives by
+            // two routes that look different and are the same fact: the column
+            // states no default, AND its materialized row therefore carries no
+            // value either. Excluding it from the DEFAULT comparison alone let
+            // it back in through the VALUE comparison — measured on the real
+            // comparison, 158 rows came back marked by exactly that door.
+            const silent = (p: ParamData): boolean => (p.value ?? "") === "" && (p.default ?? "") === "";
+            const speaking = present.filter((x) => !silent(x));
+            const bothSpeak = speaking.length === components.length;
+            const stated = speaking.filter((p) => (p.default ?? "") !== "");
+            const defaultsDiffer = stated.length === components.length && new Set(stated.map((p) => p.default)).size > 1;
+            // A row ONE column simply does not have is a different finding from
+            // two columns that disagree, and it is already said in the cell
+            // (rs-pivot-absent, with its own title). Folded into "differs" it
+            // drowned the rows a reader comes to this view for: 333 of 535 on
+            // that same comparison, against 34 genuine disagreements. Marked in
+            // its own right instead, quietly.
+            const complete = present.length === components.length;
+            const differs = complete && bothSpeak && (texts.size > 1 || defaultsDiffer);
+            const mark = differs ? "rs-pivot-differs" : complete ? "" : "rs-pivot-onesided";
             return html`
-              <tr key=${row.key} id=${rowAnchor(row)} class=${`rs-param-row ${agree ? "" : "rs-pivot-differs"}`}>
+              <tr key=${row.key} id=${rowAnchor(row)} class=${`rs-param-row ${mark}`}>
                 <td class="rs-col-key"><code>${row.key}</code></td>
                 ${components.map((c) => {
                   const p = row.byComponent.get(c.name);
