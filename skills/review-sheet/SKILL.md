@@ -3208,7 +3208,11 @@ product: httpd            # required
 version: "2.4"            # required — quote it, YAML reads 2.4 as a number
 provenance: official      # default for entries that do not set their own
 coverage: partial         # full | partial (default) — see "materialize" above
-generated_by: "manual transcription of httpd.apache.org/docs/2.4"
+readings:                 # one entry per instrument; see "readings + sources"
+  docs: { method: manual, locator: "httpd.apache.org/docs/2.4, transcribed by hand" }
+sources:                  # which instrument answers which field
+  description: docs
+  default: docs
 docs_url: https://httpd.apache.org/docs/2.4/
 parameters:               # required
   TimeOut:               # the product's OWN spelling, verbatim
@@ -3492,30 +3496,77 @@ directives correctly from the docs) or `official` wording at `full` coverage
 (a mechanical parse of the docs' own generated index — see below) — the same
 document-level `provenance` says nothing about which.
 
-#### Where a default came from: `defaults_basis`
+#### Which instrument read each field: `readings` + `sources`
 
-`default` states ONE claim — *this is the value in force when the project's
-files do not set the key* — and `defaults_basis` (document level, or
-`default_basis` on an entry that differs) states how strongly that is known:
+A dictionary used to record ONE locator (`generated_by`) and one trust word, so
+nothing in it said which of its fields that locator spoke for. The gap is not
+theoretical: measured against one product's own component registry, **6 of 36
+published defaults were not what the product applies** when the key is absent.
+A registry's `defaultValue` is often what the admin console PRE-FILLS INTO A
+FORM, which the server then stores — a different fact from what the server does
+with a key nobody stored at all.
 
-| basis | evidence |
+So an instrument is named once, under `readings`, and CITED per field under
+`sources`:
+
+```yaml
+readings:
+  manpage:
+    method: manual
+    locator: "the DIRECTIVES section of logrotate(8) as shipped by logrotate-3.18.0-12.el9"
+  pkgconf:
+    method: packaged
+    locator: "/etc/logrotate.conf as the package installs it"
+sources:
+  description: manpage
+  default: manpage
+  shipped: pkgconf
+```
+
+`method` says what was DONE, from a closed list:
+
+| method | what was done |
 | --- | --- |
-| `applied` | the product itself reports, or was made to show, the value it runs with when nothing sets the key |
-| `shipped` | read from a file the distribution installs — `defaults_from` must name it |
-| `declared` | a registry in the product's own code states it, and that registry is **not** shown to be what the read path consults |
-| `documented` | the product's manual or prose states it |
+| `effective` | the product reports the value it runs with when nothing sets the key |
+| `stored` | read back from where the product stores it, after setting nothing |
+| `behaviour` | the product was made to reveal it by acting on it |
+| `packaged` | read out of a file the package installs |
+| `registry` | a declaration inside the product states it |
+| `source` | read out of the product's source |
+| `manual` | the product's manual or prose states it |
+| `console` | read off the product's own screen |
+| `other` | anything else, said in `note` |
 
-It exists because the weakest of these was indistinguishable from the strongest
-on the sheet, and the gap is not theoretical: measured against one product's
-own component registry, **6 of 36 declared defaults were not what the product
-applies** when the key is absent. A registry's `defaultValue` is often what a
-product's admin console PRE-FILLS INTO A FORM, which the server then stores —
-a different fact from what the server does with a key nobody stored at all.
+The first four are OBSERVATIONS of the running product; the rest are not, and a
+row resting on one of them is qualified wherever a reader can ask about it.
 
-Absent is read as **nobody stated it**, which is deliberately NOT the same as
-`documented`: an unstamped dictionary and a manual-sourced one are different
-facts, and the report that names the unstamped ones has to have something to
-key on.
+**The citation table is enforced, not advisory.** review-sheet REFUSES a
+dictionary that cites:
+
+- a `console` reading for `default` — a screen shows `prefill`, never what is
+  applied when the key is absent;
+- a `packaged` reading for `default` — a file the package installs supplies
+  `shipped`; a man page documents `rotate` as 0 and the shipped
+  `/etc/logrotate.conf` sets 4, and publishing the 4 as a default is the
+  conflation this whole shape exists to stop;
+- a `registry` reading for `default` with no `corroborated_by` — what a registry
+  declares and what the read path applies agree only where the read path
+  consults it;
+- anything but `packaged` for `shipped`, or anything but `console`/`registry`
+  for `prefill`;
+- a reading nothing cites, or a citation naming no reading.
+
+A field nobody cites a reading for reads as **unstated**, which is deliberately
+NOT the same as `manual`: an uncited default and a documented one are different
+facts, and the report that names the uncited ones has to have something to key
+on. Leaving a default uncited is therefore honest and allowed — it is what to do
+when nobody has measured the product yet.
+
+**An absent key has two OBSERVED outcomes**, and `absence` states which:
+`refused` (the product will not start, or rejects the request, without the key)
+or `passed_through` (the key is simply absent from what the product stores, and
+nothing fills it in). Both are facts about the running product and replace a
+bare `required: true`, which could not tell them apart.
 
 **What materialize does with the two non-defaults.** An entry carrying
 `required: true` or `default_by` is counted and NAMED apart from the entries
@@ -3661,9 +3712,9 @@ The shape is the same across products even though the source differs:
    Docker toolchain on hand; `normalize-pg.ts` instead documents the exact
    `docker run` invocation to reproduce its input, since a live `pg_settings`
    dump is impractical to freeze as a fixture.
-4. **Set `provenance: extracted`** on the document, and `generated_by` naming
-   the extraction method precisely enough that someone else could reproduce
-   it (`"extract/extract.sh — PropertyMappers registry in
+4. **Set `provenance: extracted`** on the document, and a `readings` entry
+   whose `locator` names the extraction precisely enough that someone else
+   could reproduce it (`"extract/extract.sh — PropertyMappers registry in
    quay.io/keycloak/keycloak:26.7.0"`, not just `"reflection"`).
 5. **Cross-check the enumeration against a second channel of the product's,
    and state what is still outside it.** This step is not optional pedantry —
@@ -3735,7 +3786,8 @@ reviews, and a full mechanical extraction may not exist or be worth building.
 `httpd@2.4.yml` is this: 18 directives transcribed from
 `httpd.apache.org/docs/2.4`, one entry per directive the role's `defaults/main.yml`
 and template actually set. Set `provenance: official` (correctly transcribed
-from the vendor's own docs) and `generated_by` naming the source page(s);
+from the vendor's own docs) and a `manual` reading whose `locator` names the
+source page(s), cited by `sources` for the fields it answers;
 `coverage` stays unset (defaults to `partial`) or is set explicitly for
 clarity.
 
@@ -3869,7 +3921,9 @@ const doc: DictionaryDoc = {
   version: "16",
   provenance: "extracted",
   coverage: "full",
-  generated_by: "pg_settings dump from postgres:16",
+  readings: { pg: { method: "registry", locator: "pg_settings dump from postgres:16" } },
+  // `default` is deliberately NOT cited to a registry without corroboration
+  sources: { description: "pg", type: "pg", unit: "pg" },
   parameters,
 };
 process.stdout.write(renderDictionary(doc, { generator: "normalize-pg.ts" }));
@@ -3879,8 +3933,8 @@ The output is deterministic (no timestamps, `parameters` keys in the object's
 own insertion order) and carries a `# GENERATED … do not edit by hand.` header
 naming the generator, so regenerating after a product upgrade is an empty diff
 unless the product actually changed. The top-level field order is always
-`product`, `version`, `provenance`, `coverage`, `generated_by`, `docs_url`,
-`parameters` — fixed by `renderDictionary()` itself, not by the order you set
+`product`, `version`, `provenance`, `coverage`, `readings`, `sources`,
+`docs_url`, `parameters` — fixed by `renderDictionary()` itself, not by the order you set
 them on `doc`, so every dictionary in a project reads the same way. Working
 examples: `tests/fixtures/projects/ansible-basic/review-sheet/metadata/normalize-pg.ts` and
 `tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/build-dict.ts`.
