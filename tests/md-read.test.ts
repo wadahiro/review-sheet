@@ -409,4 +409,21 @@ describe("a default's basis survives the round trip", () => {
   it("reads the row back at all", () => {
     expect(roundTrip("declared")?.key).toBe("work_mem");
   });
+
+  // A row the PROJECT sets is not marked, because no reading of the document
+  // says anything about its default's basis: the page qualifies the unset row's
+  // tag alone. Stamping the dictionaries would otherwise put a marker nobody
+  // reads into every bound row of a committed set.
+  it("writes nothing on a row the project sets", () => {
+    const m = model("declared");
+    const p0 = m.sheets[0]!.categories![0]!.params![0]! as { origin?: string; value?: string };
+    delete p0.origin;
+    p0.value = "8MB";
+    const { files } = toMarkdownSet(m);
+    const back = readMarkdownSet(files.map((f) => ({ path: f.path, text: f.text })));
+    const sheet = back.sheets[0] as { categories?: { params?: { value?: string; default_basis?: string }[] }[] } | undefined;
+    const row = sheet?.categories?.[0]?.params?.[0];
+    expect(row?.value).toBe("8MB");
+    expect(row?.default_basis).toBeUndefined();
+  });
 });

@@ -3535,7 +3535,7 @@ of `declared` or `documented`. `applied` and `shipped` add nothing, being
 statements about a running system and a shipped file already. A basis nobody
 stated adds nothing PER ROW and is counted once in the record's defaults
 summary instead — the clause would otherwise land on every unset row of every
-record at once (2,396 of them on one real delivery), which is how the few that
+record at once — thousands of rows on a full-inventory sheet — which is how the few that
 matter get buried.
 
 Two states are **not** defaults and have fields of their own, because

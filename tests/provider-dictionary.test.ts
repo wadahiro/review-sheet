@@ -26,7 +26,18 @@ function ctx(overrides: Partial<MetadataContext> = {}): MetadataContext {
 // precedence) and its "loadBindSources" tests (metadataDirs search order,
 // missing-file error).
 function binding(entry: DictionaryParam, overrides: Partial<Binding> = {}): Binding {
-  return { product: "nginx", version: "1.26", dictKey: "listen", entry, method: "exact", ...overrides };
+  // The two document-level defaults fields are stated rather than omitted
+  // because Binding requires them — see bind.ts for why they are not optional.
+  return {
+    product: "nginx",
+    version: "1.26",
+    dictKey: "listen",
+    entry,
+    method: "exact",
+    defaultsFrom: undefined,
+    defaultsBasis: undefined,
+    ...overrides,
+  };
 }
 
 describe("dictionary metadata provider", () => {

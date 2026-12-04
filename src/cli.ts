@@ -2609,6 +2609,11 @@ program
           // unmarked it reads exactly like a value change, which across two
           // dictionary versions is most of the output.
           const docOnlyRow = p.changed.length > 0 && p.changed.every((k) => k === "doc");
+          // The same for the other difference that is about the dictionary
+          // rather than the deployment — unlabelled, a stronger reading of an
+          // unmoved default reads exactly like a changed value.
+          const basisOnlyRow =
+            p.changed.length > 0 && p.changed.every((k) => k === "basis" || k === "doc") && p.changed.includes("basis");
           // The one line in this output that can mean "the system behaves
           // differently and no one edited anything", so it says so rather than
           // leaving a reader to notice that a default moved on a row with no
@@ -2617,9 +2622,11 @@ program
             ? " (effective: the product default moved under an unset value)"
             : docOnlyRow
               ? " (description/remarks only)"
-              : p.changed.includes("spec")
-                ? " (spec: type/scope/options changed)"
-                : "";
+              : basisOnlyRow
+                ? " (basis: the same default, known differently)"
+                : p.changed.includes("spec")
+                  ? " (spec: type/scope/options changed)"
+                  : "";
           console.log(`${mark[p.status]} ${sheetName} > ${cat.path} > ${p.key}${cells ? `: ${cells}` : ""}${kinds}`);
         }
         for (const sub of cat.categories) printCat(sub, sheetName);
@@ -2643,14 +2650,19 @@ program
         console.log(`o ${a.sheet} > ${a.key}: filed under ${a.categories.length} categories (${a.categories.join(", ")}) — not joined across them`);
       }
 
-      const { changed, docOnly, added, removed, unchanged } = result.summary;
+      const { changed, docOnly, basisOnly, added, removed, unchanged } = result.summary;
       // The doc-only share is called out rather than folded in. Comparing one
       // configuration across two product dictionaries, prose churn dominates —
       // measured at 67-74% of shared keys on a real upgrade, most of it a
       // translation the newer dictionary has and the older lacks — so a bare
       // "115 changed" reads as a system that moved when nothing did. Named, the
       // reader subtracts it and signs off on what is left.
-      const changedPart = docOnly > 0 ? `${changed} changed (${docOnly} description/remarks only)` : `${changed} changed`;
+      const notDeployment = [
+        docOnly > 0 ? `${docOnly} description/remarks only` : "",
+        basisOnly > 0 ? `${basisOnly} a default known differently` : "",
+      ].filter((x) => x !== "");
+      const changedPart =
+        notDeployment.length > 0 ? `${changed} changed (${notDeployment.join(", ")})` : `${changed} changed`;
       let summaryLine = `diff: ${changedPart}, ${added} added, ${removed} removed, ${unchanged} unchanged`;
       if (excludeDefaultOrigin) summaryLine += ` (excluded ${result.excluded.defaultOrigin} materialize default-origin rows)`;
       if (sheetPresence) summaryLine += ` (${result.sheetsOnlyOnOneSide.length} sheet(s) present on only one side, see stdout)`;

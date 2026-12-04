@@ -338,6 +338,28 @@ describe("diffSheets — what kind of change", () => {
     // Neither of the two buckets it would otherwise have fallen into.
     expect(p.changed).not.toContain("spec");
     expect(r.summary.docOnly).toBe(0);
+    // And it has to be SUBTRACTABLE, which is the whole reason for a kind of
+    // its own: `changed` still counts it (a consumer that knew only that field
+    // reads the number it always did), and a reader signing off on an upgrade
+    // takes this one out.
+    expect(r.summary).toMatchObject({ changed: 1, basisOnly: 1 });
+  });
+
+  // Reworded prose beside it is the same event — a dictionary re-extracted —
+  // so the row stays subtractable rather than becoming a mixed finding.
+  it("keeps it subtractable when the re-extraction reworded the prose too", () => {
+    const from = sheets([{ key: "k", value: "1", default: "0", default_basis: "documented" as const, description: { en: "was" } }]);
+    const to = sheets([{ key: "k", value: "1", default: "0", default_basis: "applied" as const, description: { en: "is" } }]);
+    expect(diffSheets(from, to).summary).toMatchObject({ changed: 1, basisOnly: 1, docOnly: 0 });
+  });
+
+  // …but a value that moved is a finding, whatever else the row carries.
+  it("stops being subtractable the moment something real moved with it", () => {
+    const from = sheets([{ key: "k", value: "1", default: "0", default_basis: "documented" as const }]);
+    const to = sheets([{ key: "k", value: "2", default: "0", default_basis: "applied" as const }]);
+    const r = diffSheets(from, to);
+    expect(r.sheets[0].categories[0].params[0].changed).toEqual(["value", "basis"]);
+    expect(r.summary).toMatchObject({ changed: 1, basisOnly: 0 });
   });
 
   it("says nothing of the kind when the basis held still", () => {

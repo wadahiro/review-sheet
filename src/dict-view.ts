@@ -179,7 +179,22 @@ export function dictionaryToInput(
       ...(entry.presence !== undefined ? { presence: true as const } : {}),
       // Set here, so enrich's fill-only rule keeps it: a map would otherwise
       // reach the cell as "[object Object]".
-      ...(variants ? { default: variantDefault(entry.default as Record<string, string | number | boolean>) } : {}),
+      //
+      // Setting it here also means enrich's fill branch never runs for this
+      // row, and everything that branch attaches TO a default has to be
+      // attached with it — the file the default was read from and the basis of
+      // the reading. Without that, a per-variant row sits in the catalog
+      // carrying a default with no provenance while every ordinary row beside
+      // it carries one, which reads as a dictionary that forgot some entries.
+      ...(variants
+        ? {
+            default: variantDefault(entry.default as Record<string, string | number | boolean>),
+            ...(doc.defaults_from === undefined ? {} : { default_from: doc.defaults_from }),
+            ...(entry.default_basis ?? doc.defaults_basis) === undefined
+              ? {}
+              : { default_basis: entry.default_basis ?? doc.defaults_basis },
+          }
+        : {}),
     } as SimpleParameter;
     if (entry.kind === "container") {
       containers.push(key);
@@ -201,7 +216,20 @@ export function dictionaryToInput(
       level = next.children;
     }
     node!.params.push(param);
-    bindings.set(key, { product: doc.product, version: doc.version, dictKey: key, entry, method: "exact", docProvenance: doc.provenance });
+    // The document's own facts travel on the binding exactly as they do on a
+    // project sheet (bind.ts's Binding says why its two defaults fields are
+    // required rather than optional): this view is a dictionary read by itself,
+    // so the document under every row IS the one being read.
+    bindings.set(key, {
+      product: doc.product,
+      version: doc.version,
+      dictKey: key,
+      entry,
+      method: "exact",
+      docProvenance: doc.provenance,
+      defaultsFrom: doc.defaults_from,
+      defaultsBasis: doc.defaults_basis,
+    });
   }
 
   const sheet = {

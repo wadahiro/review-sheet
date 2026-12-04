@@ -600,3 +600,72 @@ describe("the command line", () => {
     expect(r.exitCode).not.toBe(0);
   });
 });
+
+// THE CATALOG CARRIES THE DOCUMENT'S FACTS ABOUT ITS OWN DEFAULTS.
+//
+// This view is a dictionary read by itself, so the document under every row IS
+// the one being read — and it builds its own Binding, which is where a document
+// fact has to be attached. It had been attaching neither `defaults_from` nor
+// `defaults_basis`, so the one view a re-extraction is compared in (`diff
+// --dictionary old new`) could not see either of them.
+describe("a dictionary read as a catalog", () => {
+  const catalog = (extra: string, params: string) =>
+    dictionaryToInput(
+      doc(`product: p\nversion: "1"\nprovenance: extracted\n${extra}parameters:\n${params}`),
+      { lang: "en" }
+    ).input;
+  const rowOf = (input: ReturnType<typeof catalog>, key: string): Parameter | undefined => {
+    const walk = (cs: Category[]): Parameter | undefined => {
+      for (const c of cs) {
+        const hit = (c.params ?? []).find((p) => p.key === key);
+        if (hit) return hit;
+        const deeper = walk(c.categories ?? []);
+        if (deeper) return deeper;
+      }
+      return undefined;
+    };
+    return walk(input.sheets[0]!.categories ?? []);
+  };
+
+  it("carries the basis of the defaults it is showing", () => {
+    const input = catalog("defaults_basis: declared\n", "  a:\n    description: { en: A }\n    default: 1\n");
+    expect(rowOf(input, "a")?.default_basis).toBe("declared");
+  });
+
+  it("lets an entry state its own", () => {
+    const input = catalog(
+      "defaults_basis: declared\n",
+      "  a:\n    description: { en: A }\n    default: 1\n    default_basis: applied\n"
+    );
+    expect(rowOf(input, "a")?.default_basis).toBe("applied");
+  });
+
+  it("carries the file a shipped default was read from", () => {
+    const input = catalog(
+      "defaults_basis: shipped\ndefaults_from: /etc/p.conf\n",
+      "  a:\n    description: { en: A }\n    default: 1\n"
+    );
+    expect(rowOf(input, "a")?.default_from).toBe("/etc/p.conf");
+  });
+
+  // A per-variant default is written onto the row BEFORE enrich, so enrich's
+  // fill branch never runs for it — and everything that branch attaches to a
+  // default has to be attached here with it, or this row sits in the catalog
+  // with a default and no provenance beside siblings that have one.
+  it("carries them onto a per-variant default too, which enrich never fills", () => {
+    const input = catalog(
+      "defaults_basis: shipped\ndefaults_from: /etc/p.conf\n",
+      "  StartServers:\n    description: { en: S }\n    default:\n      event: 3\n      prefork: 5\n"
+    );
+    const row = rowOf(input, "StartServers");
+    expect(row?.default).toBe("event: 3 / prefork: 5");
+    expect(row?.default_basis).toBe("shipped");
+    expect(row?.default_from).toBe("/etc/p.conf");
+  });
+
+  it("says nothing where the dictionary says nothing", () => {
+    const input = catalog("", "  a:\n    description: { en: A }\n    default: 1\n");
+    expect(rowOf(input, "a")?.default_basis).toBeUndefined();
+    expect(rowOf(input, "a")?.default_from).toBeUndefined();
+  });
+});

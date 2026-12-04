@@ -141,12 +141,21 @@ export type Binding = {
   // shipped file supplied them — see DictionaryDoc.defaults_from. Carried on
   // the binding for the same reason `docProvenance` is: it is a fact about the
   // document a row bound to, and the row is where it has to be readable.
-  defaultsFrom?: string;
+  //
+  // The two document-level fields below are REQUIRED-WITH-UNDEFINED rather than
+  // optional, which is the only mechanical guard there is here: FOUR places
+  // build a Binding (this function, materialize's docBinding, enrich's own
+  // standalone pass, and the dictionary catalog), and a document fact added to
+  // one of them is simply absent from rows built by the other three — which is
+  // how `defaults_from` came to work on authored rows and be missing from every
+  // materialized one and from the whole catalog. Optional means a constructor
+  // that forgets a field still compiles; this way the compiler names it.
+  defaultsFrom: string | undefined;
   // The binding document's own basis for its defaults — see
   // DictionaryDoc.defaults_basis. Carried for the same reason as the two
   // fields above, and resolved against the entry's own by the dictionary
   // metadata provider, so that precedence lives in exactly one place.
-  defaultsBasis?: DefaultBasis;
+  defaultsBasis: DefaultBasis | undefined;
 };
 
 export type BindMatch = { product: string; version: string; dictKey: string };

@@ -365,7 +365,15 @@ function rowOf(p: ParamData, instances: string[], l: Lang, path: string[], opts:
     ...(p.absent_where_unlisted === true ? { absent: true as const } : {}),
     ...(p.presence === true ? { presence: lang(p.presence_label, l) } : {}),
     ...(p.default_from === undefined ? {} : { defaultFrom: p.default_from }),
-    ...(p.default_basis === "declared" || p.default_basis === "documented" ? { defaultBasis: p.default_basis } : {}),
+    // Only on a row whose default is what is IN FORCE, and only for the two
+    // classes the page says something about. The page qualifies the unset row's
+    // tag and nothing else, so a marker on a row the project sets would be a
+    // fact no reading of this document displays — written into every bound row
+    // of a committed set the moment the dictionaries are stamped, and read by
+    // nobody. The same argument that keeps `applied` unmarked.
+    ...(unset(p) && (p.default_basis === "declared" || p.default_basis === "documented")
+      ? { defaultBasis: p.default_basis }
+      : {}),
     ...(p.sub_category === undefined ? {} : { subCategory: p.sub_category }),
     // …and the documented default, when the column is showing the vendor's.
     // WHENEVER the column is showing the vendor's, even where the product

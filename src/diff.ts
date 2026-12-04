@@ -174,7 +174,14 @@ export type DiffResult = {
   // nothing but prose — subtract it for the number an upgrade review signs off
   // on. Reported rather than hidden: dictionary churn IS information about the
   // dictionaries, just not about the deployment.
-  summary: { changed: number; docOnly: number; added: number; removed: number; unchanged: number };
+  //
+  // `basisOnly` is the same subtraction for the other kind that is not about
+  // the deployment: a default that did not move, under a reading that got
+  // stronger (see ParamChangeKind's `basis`). It needs its own number for the
+  // reason the kind exists at all — one re-extraction of a dictionary with a
+  // better instrument moves thousands of entries at once, and counted in with
+  // the rest it is what buries whatever genuinely moved beside it.
+  summary: { changed: number; docOnly: number; basisOnly: number; added: number; removed: number; unchanged: number };
   // Always present (zero/empty when the corresponding DiffOptions flag is
   // off) so a JSON consumer never has to branch on whether a field exists.
   excluded: { defaultOrigin: number };
@@ -503,11 +510,16 @@ export function diffSheets(
     return { name, status: rollup(categories.map((c) => c.status), onlyIn), categories };
   });
 
-  const summary = { changed: 0, docOnly: 0, added: 0, removed: 0, unchanged: 0 };
+  const summary = { changed: 0, docOnly: 0, basisOnly: 0, added: 0, removed: 0, unchanged: 0 };
   const countCat = (c: CategoryDiff): void => {
     for (const p of c.params) {
       summary[p.status]++;
       if (p.changed.length > 0 && p.changed.every((k) => k === "doc")) summary.docOnly++;
+      // Prose alongside a basis change still counts here: neither of them says
+      // anything about the deployment, and a row carrying both is a dictionary
+      // that was re-extracted, which is one event and not two findings.
+      if (p.changed.length > 0 && p.changed.every((k) => k === "basis" || k === "doc") && p.changed.includes("basis"))
+        summary.basisOnly++;
     }
     c.categories.forEach(countCat);
   };
