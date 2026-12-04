@@ -5629,3 +5629,102 @@ describe("how strongly an unset row's default is known", () => {
   });
 });
 
+
+// WHERE Cmd+K LANDS ON A SHEET READ SIDE BY SIDE.
+//
+// A pivoted sheet has no component headings — the components are COLUMNS — so
+// every address built over the stacked structure names an element the page does
+// not have. `collectNav` says exactly this and mirrors the pivot's own ids;
+// `collectParams`, which is where every ROW entry of the palette comes from,
+// does not. Measured on a real comparison: the category entry landed and all
+// 535 rows' entries scrolled nowhere, in silence — the palette closed, the
+// fragment changed, and the page stayed where it was.
+describe("viewer: the palette on a sheet read side by side", () => {
+  // Two sides that file ONE key under DIFFERENT categories, which is what
+  // `compare_by_key` exists for and the case a single kept path cannot address:
+  // the row is one row, and each side's entry has to reach it from its own
+  // category.
+  const payload = {
+    metadata: { title: "t" },
+    versions: [
+      {
+        version: "current",
+        sheets: [
+          {
+            name: "s",
+            compare_components: "always" as const,
+            compare_by_key: true,
+            unset_is_content: true,
+            categories: [
+              { name: "old", categories: [{ name: "Alpha", params: [{ key: "shared", origin: "default" as const, value: "1", default: "1", description: "x" }] }] },
+              { name: "new", categories: [{ name: "Beta", params: [{ key: "shared", origin: "default" as const, value: "2", default: "2", description: "x" }] }] },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const open = async (): Promise<HTMLElement> => {
+    openSheetTab();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    render(h(Root, { payload, reviewEnabled: true, initialLang: "ja", server: false }), host);
+    await waitForEffects();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    await Promise.resolve();
+    const palette = host.querySelector(".rs-palette") as HTMLElement | null;
+    if (!palette) throw new Error("palette did not open");
+    const input = palette.querySelector(".rs-palette-input") as HTMLInputElement;
+    input.value = "shared";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+    return host;
+  };
+
+  // The name cell carries a kind chip before the name, so the test asks what a
+  // reader sees — a row entry whose name ENDS in the key — rather than for an
+  // exact string the chip would never match.
+  const rowEntries = (host: HTMLElement): HTMLElement[] =>
+    [...host.querySelectorAll(".rs-palette-item")].filter((e) => {
+      const name = e.querySelector(".rs-palette-name")?.textContent ?? "";
+      return e.querySelector(".rs-palette-kind") !== null && name.trim().endsWith("shared");
+    }) as HTMLElement[];
+
+  it("offers one entry per side, since each is a parameter with its own review target", async () => {
+    const host = await open();
+    expect(rowEntries(host)).toHaveLength(2);
+  });
+
+  // AND THE ADDRESS IT LEAVES BEHIND RESOLVES. `pushAddress` writes the
+  // FALLBACK, not the row id — so the fragment a reader copies, and the outline
+  // entry the arrival highlights, are both the category's. On a pivoted sheet
+  // the component level is not a heading, so a fallback carrying it names
+  // nothing: the scroll would land and the link sent to a colleague would not.
+  it("leaves a fragment that names something the page has", async () => {
+    const host = await open();
+    const entry = rowEntries(host)[0];
+    if (entry === undefined) throw new Error("no entry");
+    entry.click();
+    await waitForEffects();
+    const where = decodeURIComponent(location.hash).split("/").slice(1).join("/");
+    expect(where, "no place in the fragment").not.toBe("");
+    expect(document.getElementById(where), `fragment names no element: ${where}`).not.toBeNull();
+  });
+
+  // The assertion is the LANDING, never the id: an id that resolves to nothing
+  // is exactly the failure here, and it looks right in every check but this one.
+  it("lands on the row from either side's entry", async () => {
+    for (const which of [0, 1]) {
+      const host = await open();
+      const entry = rowEntries(host)[which];
+      if (entry === undefined) throw new Error(`no entry ${which}`);
+      entry.click();
+      await waitForEffects();
+      const here = host.querySelector("tr.rs-row-here");
+      expect(here, `entry ${which} marked no row`).not.toBeNull();
+      expect(here?.querySelector(".rs-col-key")?.textContent?.trim()).toBe("shared");
+      host.remove();
+    }
+  });
+});

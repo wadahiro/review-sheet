@@ -1342,8 +1342,15 @@ function MenuItem({ label, onClick, danger }: { label: string; onClick: () => vo
 // Reviewable cell component
 // ============================================================
 
-function ReviewableCell({ value, display, target, field, reviews, reviewEnabled, onOpenReview, className, isCode, badge, subline, unsetLabel, valueLabel, sharedRow, prose, t }: {
+function ReviewableCell({ value, display, target, field, reviews, reviewEnabled, onOpenReview, className, isCode, badge, subline, unsetLabel, valueLabel, sharedRow, prose, anchorId, t }: {
   value: string;
+  // THE ADDRESS OF THIS CELL, where the cell is what answers for a row.
+  //
+  // A stacked table puts the id on the `tr`, because there a row IS one
+  // parameter. A pivoted one puts N parameters in a row, each filed under its
+  // own component — so the row cannot carry an address and every cell must,
+  // or the half of the page a comparison exists for is unreachable by name.
+  anchorId?: string;
   // This cell holds PROSE somebody wrote, not a value a file holds — a
   // description, a remark. It is markdown, because that is what the product's
   // own documentation is (`Indicates if this EIP is for use in VPC (\`vpc\`)`)
@@ -1485,6 +1492,7 @@ function ReviewableCell({ value, display, target, field, reviews, reviewEnabled,
 
   return html`
     <td ref=${tdRef}
+        id=${anchorId}
         class=${`${className ?? ""} ${hasReview ? "rs-cell-has-review" : ""}`}
         onDblClick=${reviewEnabled ? openSuggest : undefined}
         onMouseEnter=${showActions ? reportHover : undefined}
@@ -3151,7 +3159,7 @@ function collectDocLines(data: SheetData): NavEntry[] {
   return out;
 }
 
-function collectParams(data: SheetData, showDefaults: boolean): NavEntry[] {
+function collectParams(data: SheetData, showDefaults: boolean, pivoted: Set<string>): NavEntry[] {
   const showsUnset = (sheet: SheetData["sheets"][number]): boolean => showDefaults || sheet.unset_is_content === true;
   // WHAT THE PAGE HIDES, THE SEARCH MUST NOT FIND.
   //
@@ -3179,9 +3187,26 @@ function collectParams(data: SheetData, showDefaults: boolean): NavEntry[] {
       );
   const out: NavEntry[] = [];
   data.sheets.forEach((sheet, sheetIndex) => {
-    const walk = (cats: CategoryData[], parentPath: string, depth: number) => {
+    // A SHEET READ SIDE BY SIDE HAS NO COMPONENT HEADINGS — the components are
+    // COLUMNS. `collectNav` already says this of the outline's entries and
+    // mirrors the pivot's own ids; every ROW entry of the palette comes from
+    // here, and here it was never said, so each one addressed a category the
+    // page does not render. Measured on a real comparison: the one category
+    // entry landed and every row entry scrolled nowhere, in silence.
+    //
+    // The ROW address is unchanged — a cell carries exactly this id (see
+    // ReviewableCell.anchorId), component segment and all, which is what lets
+    // each side's entry reach the single row they share. What differs is the
+    // FALLBACK, used when the row is not rendered: there the component level
+    // is not a heading, so it must not be in the address.
+    const side = pivoted.has(sheet.name);
+    const walk = (cats: CategoryData[], parentPath: string, depth: number, inner: string[] | null) => {
       cats.forEach((c) => {
         const path = parentPath ? `${parentPath}/${c.name}` : c.name;
+        // Below the component level, the path the pivot's own headings carry.
+        // Built from the names that exist, never by splitting `path` on "/" —
+        // the failure `artifactFor` records.
+        const below = side ? (inner === null ? [] : [...inner, c.name]) : null;
         (c.params ?? []).forEach((p) => {
           if (!showsUnset(sheet) && effectiveOrigin(p) === "default") return;
           const value = p.value ?? (p.instances ?? []).map((i) => `${i.name} ${i.value}`).join(" ");
@@ -3193,16 +3218,16 @@ function collectParams(data: SheetData, showDefaults: boolean): NavEntry[] {
           out.push({
             kind: "param", sheetIndex, sheetName: sheet.name, path, name: p.key, depth,
             id: paramAnchorId(sheetIndex, path, p.key),
-            fallbackId: navAnchorId(sheetIndex, path),
+            fallbackId: navAnchorId(sheetIndex, below === null ? path : below.join("/")),
             search: `${text} ${sheet.display ?? ""} ${sheet.name} ${path}`.toLowerCase(),
             text,
             categoryPath: path,
           });
         });
-        if (c.categories) walk(c.categories, path, depth + 1);
+        if (c.categories) walk(c.categories, path, depth + 1, below);
       });
     };
-    walk(sheet.categories, "", 1);
+    walk(sheet.categories, "", 1, null);
   });
   return out;
 }
@@ -3340,6 +3365,13 @@ type PivotRow = {
   // name as its first segment, so it cannot be the address.
   sheet?: string;
   categoryPath?: string[];
+  // EACH COMPONENT'S OWN PATH to this row, which `path` above cannot be:
+  // joined by key (Sheet.compare_by_key), the two sides file one setting under
+  // two different categories and `path` keeps only the first component's. Both
+  // the cell's ADDRESS and the cell's REVIEW TARGET are built from it — a
+  // target naming the other side's category is a finding filed against a
+  // category the parameter is not in.
+  pathByComponent: Map<string, string[]>;
 };
 
 
@@ -3356,8 +3388,9 @@ function pivotSheet(sheet: SheetData["sheets"][number]): { components: CategoryD
   for (const component of components) {
     const add = (p: ParamData, path: string[]): void => {
       const id = byKey ? p.key : `${path.join("/")}::${p.key}`;
-      const row = rows.get(id) ?? { key: p.key, path, byComponent: new Map() };
+      const row = rows.get(id) ?? { key: p.key, path, byComponent: new Map(), pathByComponent: new Map() };
       row.byComponent.set(component.name, p);
+      row.pathByComponent.set(component.name, path);
       rows.set(id, row);
     };
     const walk = (cats: CategoryData[] | undefined, path: string[]): void => {
@@ -3419,8 +3452,13 @@ function pivotVersions(
           const here = [...path, c.name];
           for (const p of c.params ?? []) {
             const id = `${sheet.name}::${here.join("/")}::${p.key}`;
-            const row = rows.get(id) ?? { key: p.key, path: [sheet.name, ...here], byComponent: new Map(), ...(sheet.unset_is_content === true ? { unsetIsContent: true } : {}), sheet: sheet.name, categoryPath: here };
+            // Every column of a version comparison files the row at the same
+            // path by construction — the columns are RELEASES of one sheet, so
+            // `categoryPath` already answers for all of them and the `tr`
+            // carries the one address (rowAnchor).
+            const row = rows.get(id) ?? { key: p.key, path: [sheet.name, ...here], byComponent: new Map(), pathByComponent: new Map(), ...(sheet.unset_is_content === true ? { unsetIsContent: true } : {}), sheet: sheet.name, categoryPath: here };
             row.byComponent.set(label, p);
+            row.pathByComponent.set(label, here);
             rows.set(id, row);
           }
           walk(c.categories, here);
@@ -3654,9 +3692,19 @@ function PivotView({ sheet, pivot, sheetIndex, sheetIndexOf, hiddenInstances, sh
                   const { text, sub } = cellValue(p, stacked);
                   const dflt = defaultLine(p, defaultsDiffer);
                   const tag = row.unsetIsContent === true ? null : originTag(p, t);
+                  // THIS component's own path, never the row's kept one — see
+                  // PivotRow.pathByComponent. Assembled from the names that
+                  // exist and never by splitting a path on "/", which is the
+                  // failure `artifactFor` records.
+                  const mine = [c.name, ...(row.pathByComponent.get(c.name) ?? row.path)];
+                  // A version comparison's rows already carry the address on
+                  // the `tr` (rowAnchor), so a cell id there would be a second
+                  // element answering to one name.
+                  const cellId = row.sheet === undefined ? paramAnchorId(sheetIndex, mine.join("/"), row.key) : undefined;
                   return html`<${ReviewableCell} key=${c.name}
+                    anchorId=${cellId}
                     value=${text}
-                    target=${{ sheet: sheet.name, category: [c.name, ...row.path].join("/"), param: row.key }}
+                    target=${{ sheet: sheet.name, category: mine.join("/"), param: row.key }}
                     field="value" reviews=${reviews} reviewEnabled=${reviewEnabled}
                     onOpenReview=${onOpenReview}
                     className="rs-col-value" isCode=${true} copyable=${text.length > 0}
@@ -4352,7 +4400,7 @@ function App({ data: baseData, artifacts, reviewEnabled, promptEnabled = true, l
 
   // --- Heading navigation (outline + command palette) ---
   const categoryEntries = useMemo(() => collectNav(data, showDefaults, pivoted), [data, showDefaults, pivoted]);
-  const paramEntries = useMemo(() => collectParams(data, showDefaults), [data, showDefaults]);
+  const paramEntries = useMemo(() => collectParams(data, showDefaults, pivoted), [data, showDefaults, pivoted]);
   // A document's own words, so the palette reaches a test record's rows — the
   // one place a reader's remembered word lives that no other entry kind holds.
   const docTextEntries = useMemo(() => collectDocLines(data), [data]);
@@ -4437,7 +4485,17 @@ function App({ data: baseData, artifacts, reviewEnabled, promptEnabled = true, l
   //     is `tr.rs-row-here` in the stylesheet, so a section wearing it would be
   //     a claim with no appearance, and it would take the mark off the row the
   //     reader actually came from.
-  const land = useCallback((el: HTMLElement) => {
+  const land = useCallback((target: HTMLElement) => {
+    // A CELL IS AN ADDRESS; THE PLACE IS ITS ROW.
+    //
+    // A pivoted sheet puts one parameter in each cell of a row, so the address
+    // a reader sends names the cell (see ReviewableCell.anchorId). Everything
+    // below is about a PLACE — centre it, mark it, follow it with the lens —
+    // and the place is the row the cell is in. Left as the cell, the mark
+    // (`tr.rs-row-here` in the stylesheet) matched nothing and the reader
+    // arrived at a page with no sign of where they had asked to be.
+    const cell = target.closest("td") === target ? target.closest("tr") : null;
+    const el = cell ?? target;
     const row = el.tagName === "TR";
     if (row) el.scrollIntoView({ block: "center" });
     else aimAt(el);
