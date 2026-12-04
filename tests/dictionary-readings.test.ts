@@ -264,7 +264,7 @@ parameters:
 
   // This USED to be refused, on the grounds that a prefill with no default
   // claims the console's value is all there is to know. Real data refuted it: an
-  // audit of one product's 48 settings came back with 11 keys where a reader was
+  // audit of one product's settings came back with 10 keys where a reader was
   // sought and NONE answered, and the console's value is the only thing known
   // about them. Refusing that shape forced a choice between dropping what the
   // console shows — which is real information — and asserting a default nobody
