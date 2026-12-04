@@ -3517,6 +3517,23 @@ Absent is read as **nobody stated it**, which is deliberately NOT the same as
 facts, and the report that names the unstamped ones has to have something to
 key on.
 
+**What materialize does with the two non-defaults.** An entry carrying
+`required: true` or `default_by` is counted and NAMED apart from the entries
+nobody recorded a default for (`MaterializeReport.requiredKeys` /
+`defaultByKeys`), because the dictionary made a positive statement in both
+cases. Neither becomes a row: `origin: default` asserts "the product's default
+applies", which for a required setting is the opposite of what the dictionary
+says, and for a conditional one would need the other key's value — a question
+about the sheet's own shape that materialize does not answer. A required
+setting this project sets nowhere is printed as a warning with the keys, on
+sight: either something outside the sheet supplies it (an environment variable,
+a command-line flag) or the deployment does not work.
+
+**Still to build:** resolving `default_by` against the sibling row that holds
+the other key, so a conditional default becomes a real default on the sheet
+instead of an exclusion. Until then, a dictionary stating one trades a row for a
+named exclusion — the honest trade, and the reason the names are printed.
+
 **Where it shows up besides the verdict.** On the sheet, the unset row's own
 tag ("not set here — the product's default applies") carries the qualification in
 its tooltip, for `declared` and `documented` only; a column of its own would be a

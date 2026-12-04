@@ -1650,6 +1650,32 @@ async function runSpecImport(opts: {
             `${m.unknownGroups.length} group(s) not found in the dictionary (typo?): ${m.unknownGroups.join(", ")}`
         );
       }
+      // A setting the dictionary says MUST be set, that this project sets
+      // nowhere. Named on sight rather than hidden behind a report flag, and
+      // never counted in with "no documented default": the dictionary made a
+      // positive statement here, and what it implies is that either something
+      // outside this sheet supplies the value or the deployment does not work.
+      // R4 — the keys travel with the count, because "3 required settings
+      // unset" is unreviewable and three names are not.
+      if (m.requiredKeys.length > 0) {
+        console.error(
+          `Warning: materialize: ${m.sheet} <- ${m.product}@${m.version} — ${m.requiredKeys.length} setting(s) ` +
+            `the dictionary marks required are set nowhere in this project: ${m.requiredKeys.slice(0, 5).join(", ")}` +
+            (m.requiredKeys.length > 5 ? `, … (${m.requiredKeys.length - 5} more)` : "")
+        );
+      }
+      // …and one whose default depends on another setting's value. Excluded
+      // rather than resolved — which row holds the other key is a question
+      // about this sheet's shape — and said out loud, because such an entry
+      // leaving the sheet silently is exactly how a conditional default gets
+      // reviewed as though it had none.
+      if (m.defaultByKeys.length > 0) {
+        console.error(
+          `materialize: ${m.sheet} <- ${m.product}@${m.version} — ${m.defaultByKeys.length} entr(ies) ` +
+            `excluded: the default depends on another setting's value: ${m.defaultByKeys.slice(0, 5).join(", ")}` +
+            (m.defaultByKeys.length > 5 ? `, … (${m.defaultByKeys.length - 5} more)` : "")
+        );
+      }
       // The count above is never the whole story: a dictionary can be silent on
       // a directive that genuinely has a real default (an OS-level fallback, a
       // behavior the docs only state in prose — see AcceptFilter/ErrorDocument/

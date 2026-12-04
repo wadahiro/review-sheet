@@ -334,6 +334,8 @@ describe("materialize", () => {
         unknownGroups: [],
         noDefault: 0, // every DICT_YAML entry declares a default
         noDefaultKeys: [],
+        requiredKeys: [], // …and none of them says it must be set
+        defaultByKeys: [], // …nor that its default depends on another
       },
     ]);
   });
@@ -521,6 +523,87 @@ parameters:
     // No default to assert, so the value falls back to empty (unchanged
     // behavior from before this gate existed).
     expect((all.find((p) => p.key === "accept_filter") as SimpleParameter).value).toBe("");
+  });
+
+  // TWO REASONS AN ENTRY HAS NO DEFAULT THAT ARE NOT "NOBODY RECORDED ONE".
+  //
+  // The dictionary made a positive statement in both: the setting must be set,
+  // or its default depends on another setting's value. Counted as a plain
+  // no-default entry, both disappear into the number for the case that has
+  // nothing to say — and `includeNoDefault` would then put a row on the sheet
+  // asserting "the product's default applies", which for a required setting is
+  // the opposite of what the dictionary says.
+  describe("an entry the dictionary says something about", () => {
+    const STATED = `
+product: demodb
+version: "1"
+provenance: extracted
+coverage: full
+parameters:
+  max_conn:
+    description: { en: Maximum connections }
+    default: 100
+    group: Connections
+  bind_credential:
+    description: { en: The password the product binds with }
+    required: true
+    group: Connections
+  vendor:
+    description: { en: Which directory product this is }
+    default: other
+    group: Connections
+  search_scope:
+    description: { en: How deep to search }
+    default_by: { key: vendor, values: { ad: 2, other: 1 } }
+    group: Connections
+  accept_filter:
+    description: { en: No documented default }
+    group: Connections
+`;
+    const statedOpts = (materialize: SheetDictionaryBinding["materialize"] = true): AssembleOpts =>
+      opts({
+        readFile: (p: string) => (p === "project.yml" ? PROJECT_YAML : p === "meta/demodb@1.yml" ? STATED : null),
+        dictionaries: { db: [{ product: "demodb", version: "1", key_prefix: "db_", materialize }] },
+      });
+
+    it("counts and names them apart from the entries nobody recorded a default for", () => {
+      const { materializeReports } = assembleSheetsWithReport(sheetInputs(["db_max_conn"]), statedOpts());
+      const [report] = materializeReports;
+      expect(report.requiredKeys).toEqual(["bind_credential"]);
+      expect(report.defaultByKeys).toEqual(["search_scope"]);
+      // …and the plain case keeps its own number, unchanged.
+      expect(report.noDefault).toBe(1);
+      expect(report.noDefaultKeys).toEqual(["accept_filter"]);
+    });
+
+    // Said whether or not the gate is on: a required setting nothing sets is a
+    // finding on its own, not a consequence of how materialize was configured.
+    it("names them under includeNoDefault too", () => {
+      const { materializeReports } = assembleSheetsWithReport(
+        sheetInputs(["db_max_conn"]),
+        statedOpts({ includeNoDefault: true })
+      );
+      const [report] = materializeReports;
+      expect(report.requiredKeys).toEqual(["bind_credential"]);
+      expect(report.defaultByKeys).toEqual(["search_scope"]);
+      expect(report.noDefault).toBe(0);
+    });
+
+    // And neither becomes a row claiming the product's default applies —
+    // under the gate or without it, since for these two the claim is not
+    // merely unfounded but contradicted.
+    it("puts neither on the sheet as a product default", () => {
+      for (const o of [statedOpts(), statedOpts({ includeNoDefault: true })]) {
+        const all = params(assembleSheets(sheetInputs(["db_max_conn"]), o));
+        expect(all.some((p) => p.key === "bind_credential")).toBe(false);
+        expect(all.some((p) => p.key === "search_scope")).toBe(false);
+      }
+      // The control: the plain no-default entry beside them DOES come back
+      // under the gate, so the two above are excluded by what the dictionary
+      // says and not by the gate.
+      const withGate = params(assembleSheets(sheetInputs(["db_max_conn"]), statedOpts({ includeNoDefault: true })));
+      expect(withGate.some((p) => p.key === "accept_filter")).toBe(true);
+    });
   });
 
   it("reports zero skipped when includeNoDefault is set", () => {

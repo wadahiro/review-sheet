@@ -578,6 +578,26 @@ export type MaterializeReport = {
   // project. See the `import --spec` CLI: the count always prints, this list
   // is opt-in via --materialize-report (same shape as --bind-report).
   noDefaultKeys: string[];
+  // The two reasons an entry has no `default` that are NOT "nobody recorded
+  // one". Counted apart from `noDefault` because they are different facts, and
+  // because the fix for each is different: these are entries the dictionary
+  // made a POSITIVE statement about.
+  //
+  // `required` — the product has no default because the setting must be set.
+  // A row for it saying "the product's default applies" is not merely
+  // unfounded, it is the opposite of what the dictionary says. Reported by
+  // name whether or not `includeNoDefault` is given, because the fact is a
+  // finding on its own: either something outside this sheet supplies the value
+  // (an environment variable, a command-line flag) or the deployment does not
+  // work, and both are worth a reader's attention.
+  //
+  // `defaultBy` — the default depends on another setting's value (see
+  // DictionaryParam.default_by). Excluded for now rather than resolved: which
+  // row holds the other key is a question about the sheet's own shape, and a
+  // guess at it would put a wrong default on the row of a setting whose whole
+  // difficulty is that its default is conditional.
+  requiredKeys: string[];
+  defaultByKeys: string[];
 };
 
 // Rows a dictionary's `ui` claim removed or narrowed on one sheet — the same
@@ -1556,6 +1576,8 @@ function materializeDrafts(
   let groupExcluded = 0;
   let noDefault = 0;
   const noDefaultKeys: string[] = [];
+  const requiredKeys: string[] = [];
+  const defaultByKeys: string[] = [];
   for (const [key, entry] of Object.entries(dict.parameters)) {
     // A container has no value to assert as a default — "what is <IfModule>'s
     // default?" is not a question with an answer — so it is never eligible
@@ -1604,6 +1626,16 @@ function materializeDrafts(
     if (presenceDefault === "absent") {
       noDefault++;
       noDefaultKeys.push(key);
+      continue;
+    }
+    // Said BEFORE the noDefault gate, and said whether or not the gate is on:
+    // an entry the dictionary states is required, or whose default is
+    // conditional, is not an entry nobody recorded a default for, and counting
+    // it as one hides the two cases that have something to say behind the
+    // number for the case that does not.
+    if (entry.required === true) requiredKeys.push(key);
+    else if (entry.default_by !== undefined) defaultByKeys.push(key);
+    if (entry.default === undefined && (entry.required === true || entry.default_by !== undefined)) {
       continue;
     }
     if (entry.default === undefined && !opt.includeNoDefault) {
@@ -1667,6 +1699,8 @@ function materializeDrafts(
     unknownGroups,
     noDefault,
     noDefaultKeys,
+    requiredKeys,
+    defaultByKeys,
   };
   return { drafts: out, report, bindings };
 }
