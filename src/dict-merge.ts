@@ -98,6 +98,9 @@ export function mergeDictionaries(
   // which channel names the settings by the order it passes them — the config
   // file's own spelling is what a reviewer reads, and only the caller knows
   // which reading has it.
+  // The second reading's own basis, which an entry it supplies a default for
+  // keeps. Resolved once: it is a document-level fact.
+  const secondBasis = second.defaults_basis;
   const takenFromSecond = new Set<string>();
   const out: Record<string, DictionaryParam> = {};
   const conflicts: string[] = [];
@@ -131,6 +134,15 @@ export function mergeDictionaries(
         merged ??= { ...a };
         (merged as Record<string, unknown>)[field] = bv;
         report.filled[field] = (report.filled[field] ?? 0) + 1;
+        // A DEFAULT taken from the second reading was established the second
+        // reading's way, and the merged document can only carry one
+        // document-level basis. Stamped on the entry — the override the field
+        // exists for — so the strength of this value survives the merge
+        // instead of being read off whichever reading named the document.
+        if (field === "default" && b!.default_basis === undefined) {
+          const basis = secondBasis;
+          if (basis !== undefined) (merged as DictionaryParam).default_basis = basis;
+        }
       } else if (!same(av, bv)) {
         conflicts.push(`  ${key}.${String(field)}: ${JSON.stringify(av)} vs ${JSON.stringify(bv)}`);
       }
@@ -140,7 +152,14 @@ export function mergeDictionaries(
   for (const key of Object.keys(second.parameters)) {
     if (takenFromSecond.has(key)) continue;
     report.onlyInSecond.push(key);
-    out[key] = second.parameters[key]!;
+    const only = second.parameters[key]!;
+    // Same rule, for an entry the second reading supplied whole: the merged
+    // document is named by the FIRST reading, so without this the value would
+    // be read as established the first reading's way.
+    out[key] =
+      only.default !== undefined && only.default_basis === undefined && secondBasis !== undefined
+        ? { ...only, default_basis: secondBasis }
+        : only;
   }
   if (ambiguous.length > 0) {
     throw new DictionaryMergeError(
@@ -176,5 +195,13 @@ export function mergeDictionaries(
   // carry a claim of its own.)
   if (first.coverage === undefined) delete (doc as { coverage?: unknown }).coverage;
   else doc.coverage = first.coverage;
+  // `defaults_basis` is the first reading's alone, for the same reason and with
+  // the same trap: spreading `first` over `second` is not enough, because a
+  // `first` that states no basis has no key to override with and would inherit
+  // the second's — labelling a documentation reading's defaults as measured, or
+  // the reverse. The entries the second reading supplied carry their own basis
+  // (above), so nothing is lost by refusing to inherit it here.
+  if (first.defaults_basis === undefined) delete (doc as { defaults_basis?: unknown }).defaults_basis;
+  else doc.defaults_basis = first.defaults_basis;
   return { doc, report };
 }

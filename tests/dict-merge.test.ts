@@ -104,3 +104,53 @@ describe("merging two readings of one product", () => {
     expect(out.coverage).toBeUndefined();
   });
 });
+
+// WHICH READING ESTABLISHED A DEFAULT, kept through the merge.
+//
+// This merge exists because one product answers two questions through two
+// channels: the product itself says what a setting defaults to, its
+// documentation says what it means. Those two channels are also two different
+// STRENGTHS of evidence — the whole point of `defaults_basis` — and the
+// merged document can only carry one at the top. The document-level field is
+// therefore not inherited, exactly as `coverage` is not, and every entry whose
+// default came from the second reading carries that reading's basis itself.
+//
+// Without this, merging a `pg_settings` dump (applied) with a man page
+// (documented) labelled the man page's defaults as measured, or the reverse —
+// and the sheet shows a weak default wearing a strong one's appearance, which
+// is the exact failure the basis field was added to remove.
+describe("the strength of a default, through a merge", () => {
+  const applied = (): DictionaryDoc => ({
+    product: "p",
+    version: "1",
+    defaults_basis: "applied",
+    parameters: { a: { default: "1" }, b: { description: { en: "B" } } },
+  });
+  const documented = (): DictionaryDoc => ({
+    product: "p",
+    version: "1",
+    defaults_basis: "documented",
+    parameters: { b: { default: "2", description: { en: "B" } }, c: { default: "3" } },
+  });
+
+  it("credits a default the other reading supplied to that reading", () => {
+    const { doc } = mergeDictionaries(applied(), documented());
+    expect(doc.defaults_basis).toBe("applied");
+    // …filled into an entry the first reading already had
+    expect(doc.parameters.b!.default).toBe("2");
+    expect(doc.parameters.b!.default_basis).toBe("documented");
+    // …and in an entry only the second reading has
+    expect(doc.parameters.c!.default_basis).toBe("documented");
+    // The first reading's own default needs no override.
+    expect(doc.parameters.a!.default_basis).toBeUndefined();
+  });
+
+  it("never inherits the document-level basis from the second reading", () => {
+    const first = applied();
+    delete first.defaults_basis;
+    const { doc } = mergeDictionaries(first, documented());
+    expect(doc.defaults_basis).toBeUndefined();
+    // …and the entries the second reading answered for still say so.
+    expect(doc.parameters.c!.default_basis).toBe("documented");
+  });
+});

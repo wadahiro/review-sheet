@@ -3944,7 +3944,7 @@ needs a documented default, so such a row is `not_run` with the reason rather
 than a green check — while the other direction still holds, since a key the
 sheet says nobody sets and the deployed file DOES set is wrong whatever the
 default is. It arises from a dictionary entry carrying no `default`, which
-`materialize` normally drops and `include_no_default` opts back in. An item cannot
+`materialize` normally drops and `includeNoDefault` opts back in. An item cannot
 be missing for a row that exists — that is the whole reason to derive rather
 than write, since the sentence such a document always carries ("every setting in
 the design is covered") is otherwise a promise nothing keeps.
