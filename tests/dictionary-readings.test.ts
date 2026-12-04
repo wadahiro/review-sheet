@@ -262,18 +262,27 @@ parameters:
     ).toThrow(/absence/);
   });
 
-  test("a prefill with nothing else said is refused", () => {
-    expect(() =>
-      parseDictionary(
-        "d.yml",
-        doc(`readings:
+  // This USED to be refused, on the grounds that a prefill with no default
+  // claims the console's value is all there is to know. Real data refuted it: an
+  // audit of one product's 48 settings came back with 11 keys where a reader was
+  // sought and NONE answered, and the console's value is the only thing known
+  // about them. Refusing that shape forced a choice between dropping what the
+  // console shows — which is real information — and asserting a default nobody
+  // measured. The rule conflated "nobody tried" with "tried and nothing
+  // answered"; the row is REPORTED as having no default, which is this
+  // project's standing answer to a gap, rather than the file being rejected.
+  test("a prefill is all a dictionary knows about some keys, and that is allowed", () => {
+    const d = parseDictionary(
+      "d.yml",
+      doc(`readings:
   forms: { method: console, locator: "the console" }
 sources:
   prefill: forms
 parameters:
   a: { prefill: "1" }
 `)
-      )
-    ).toThrow();
+    );
+    expect(d.parameters.a.prefill).toBe("1");
+    expect(d.parameters.a.default).toBeUndefined();
   });
 });

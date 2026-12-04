@@ -369,35 +369,8 @@
               }
             }
           }
-        },
-        {
-          "$comment": "A prefill is only worth carrying as the thing a default is NOT, so an entry stating one with no default is a row that claims the console's value is all there is to know.",
-          "if": {
-            "required": [
-              "prefill"
-            ]
-          },
-          "then": {
-            "anyOf": [
-              {
-                "required": [
-                  "default"
-                ]
-              },
-              {
-                "required": [
-                  "absence"
-                ]
-              },
-              {
-                "required": [
-                  "default_by"
-                ]
-              }
-            ]
-          }
         }
-      ]
+              ]
     },
     "paramOption": {
       "type": "object",
