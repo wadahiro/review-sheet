@@ -610,6 +610,8 @@ export type JudgeWords = {
   consentNeeded: string;
   noFile: (host: string, path: string) => string;
   noValueHere: string;
+  noDefaultStated: string;
+  noDefaultReported: (seen: string) => string;
   secretNoExpectation: string;
   absentPass: string;
   absentFail: (path: string) => string;
@@ -649,6 +651,9 @@ export const JUDGE_WORDS: Record<"ja" | "en", JudgeWords> = {
     consentNeeded: "実行者が明示的に許可したときだけ実施する",
     noFile: (host, path) => `${host} に ${path} がない`,
     noValueHere: "この環境について、シートは値を述べていない",
+    noDefaultStated: "誰も設定していないが、設定しない場合にどうなるかも辞書に記載がない（確認できるのは「設定されていない」ことだけ）",
+    noDefaultReported: (seen) =>
+      `設定しない場合にどうなるかが辞書に記載されていないため、製品が報告した ${seen} と突き合わせる相手がない（製品の報告には未設定の項目も含まれる）`,
     secretNoExpectation: "値は秘密として印されているため、この記録は期待値を持たない",
     absentPass: "削除されていることを確認（配布物にあり、この案件では設定しない）",
     absentFail: (path) => `${path} にまだ存在する（配布物から削除したはずの設定）`,
@@ -686,6 +691,9 @@ export const JUDGE_WORDS: Record<"ja" | "en", JudgeWords> = {
     consentNeeded: "run only when the operator explicitly allows it",
     noFile: (host, path) => `${host} does not have ${path}`,
     noValueHere: "the sheet states no value for this environment",
+    noDefaultStated: "nobody sets it, and no default is stated for it either — the only thing confirmable here is that it is unset",
+    noDefaultReported: (seen) =>
+      `no default is stated for it, so there is nothing to compare the ${seen} the product reports against (a product reports the fields nobody set, too)`,
     secretNoExpectation: "the value is marked secret, so the plan carries no expectation to check it against",
     absentPass: "confirmed gone (shipped by the distribution, not set by this project)",
     absentFail: (path) => `still present in ${path} (a setting this project removes)`,
@@ -885,7 +893,7 @@ export function judgeFiles(
       // a plan, which no `rpm -q` speaks for.
       const heldDoc = doc.host === undefined ? undefined : obs0?.hosts?.[doc.host];
       const wrongBuildDoc =
-        item.kind === "default-in-force" && heldDoc !== undefined
+        defaultRow(item) && heldDoc !== undefined
           ? buildOf(heldDoc, item.target.sheet, opts.builds ?? [], opts.rpmCommand, opts.defaultsCheckedBy ?? [], opts.lang)
           : undefined;
       if (wrongBuildDoc !== undefined) {
@@ -1007,7 +1015,7 @@ export function judgeFiles(
       const here = file.get(key);
       const elsewhere = named.find((x) => x.entries.get(key) !== undefined);
 
-      if (item.kind === "default-in-force") {
+      if (defaultRow(item)) {
         // …but only if this host IS the build the sheet describes. A default is
         // a fact about one build, and reading another one's file answers the
         // row with a product the sheet never described — indistinguishable from
@@ -1078,7 +1086,9 @@ export function judgeFiles(
             : undefined;
         out.results.push(
           setBy === undefined
-            ? { target, at, evidence, status: "pass", detail: t.fromFile }
+            ? unstatedDefault(item)
+              ? { target, at, evidence, status: "not_run", reason: t.noDefaultStated }
+              : { target, at, evidence, status: "pass", detail: t.fromFile }
             : {
                 target, at,
                 evidence: { ...setBy.where, ...(setBy.line === undefined ? {} : { line: setBy.line }) },
@@ -1279,6 +1289,24 @@ function documentsOf(obs: { hosts: Record<string, ObservedHost>; documents?: Obs
 }
 
 // Which document answers a sheet's rows, and where in it each row sits.
+// An unset row and the DEFAULT it falls back to, as two separate questions.
+//
+// `defaultRow` is "nobody set this" — every check an unset row goes through
+// (the build pin, the compiled-in cross-check, "does the file set it after
+// all") is about that and holds whatever the default is.
+//
+// `unstatedDefault` is the narrower "...and nothing says what applies then",
+// which disqualifies exactly ONE arm: the pass that reads the file's silence
+// as confirmation. Asked of the EXPECTATION and not only of the kind, because
+// a plan is a file that travels — one written before `default-unstated`
+// existed says `default-in-force` with nothing to check, and the claim it
+// makes is the same either way. A `quiet` row is excluded: the plan withheld
+// a secret's expectation deliberately (testplan.ts), which is not the same
+// fact as nobody having stated one.
+const defaultRow = (it: TestItem): boolean => it.kind === "default-in-force" || it.kind === "default-unstated";
+const unstatedDefault = (it: TestItem): boolean =>
+  defaultRow(it) && it.expected === undefined && it.quiet !== true;
+
 export type DocumentTemplate = {
   sheet: string;
   // …or a PRODUCT plugin that says both, for a sheet whose rows are addressed
@@ -1378,12 +1406,30 @@ function answerByDocument(
     return [{ target, at, evidence, status: "not_run", reason: t.addressNotInDocument(address) }];
   }
 
-  if (item.kind === "default-in-force") {
+  if (defaultRow(item)) {
     // The product OMITS what nobody set: a key absent from the map it returns
     // is the confirmation, not a gap. Where it always reports the field, the
     // value it reports is compared with the default instead.
-    if (seen === undefined) return [{ target, at, evidence, status: "pass", detail: doc.how ?? t.fromDocument }];
-    if (expected === undefined) return [{ target, at, evidence, status: "not_run", reason: t.noValueHere }];
+    if (seen === undefined) {
+      return unstatedDefault(item)
+        ? [{ target, at, evidence, status: "not_run", reason: t.noDefaultStated }]
+        : [{ target, at, evidence, status: "pass", detail: doc.how ?? t.fromDocument }];
+    }
+    if (expected === undefined) {
+      // A product's report is NOT a file: it includes the fields nobody set,
+      // reported at whatever the product applies, so a value here does not say
+      // somebody wrote it (unlike the file branch, where a line we author is
+      // exactly that). With no default to compare it against there is nothing
+      // to judge — but the value is carried into the record, because what the
+      // product reports is the one thing a reader could decide this row on.
+      return [{
+        target, at,
+        evidence: { ...evidence, ...(seen.line === undefined ? {} : { line: seen.line }) },
+        status: "not_run",
+        reason: unstatedDefault(item) ? t.noDefaultReported(seen.value) : t.noValueHere,
+        ...(item.quiet === true ? {} : { actual: seen.value }),
+      }];
+    }
     const same = seen.value === String(expected);
     return [{
       target, at, evidence: { ...evidence, ...(seen.line === undefined ? {} : { line: seen.line }) },

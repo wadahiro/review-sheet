@@ -90,9 +90,23 @@ export type TestItem = {
 //   value             this project set it, and the deployed system must say so
 //   default-in-force  nobody set it, so the product's own default must still be
 //                     what applies — the assertion an unset row IS
+//   default-unstated  nobody set it AND nobody stated what the product does
+//                     then, so there is no claim to check — see below
 //   absent            the vendor shipped it and this project removed it, so no
 //                     line of the deployed file may carry it
-export type TestKind = "value" | "default-in-force" | "absent";
+//
+// `default-unstated` exists because the two were ONE kind, and the merge was
+// silent in the dangerous direction. An unset row's check is "the file does not
+// carry this key", and its PASS means "so the documented default applies" — a
+// sentence that needs a documented default. Where the dictionary has none
+// (materialize's `includeNoDefault`, which exists for entries whose behaviour
+// the dictionary merely failed to record), the row still claimed it: the file
+// said nothing, the judge read that as confirmation, and the record showed a
+// green check for a value nobody had ever written down. Split out rather than
+// dropped from the plan, because the row IS still checkable in the other
+// direction — a key the sheet says nobody sets and the file DOES set is wrong
+// whatever the default is (judge.ts keeps that arm).
+export type TestKind = "value" | "default-in-force" | "default-unstated" | "absent";
 
 // Who decided the value this item expects.
 //
@@ -243,11 +257,21 @@ const addressOf = (p: Parameter): string | undefined => {
   return src?.path ?? per?.path;
 };
 
+// Keyed on whether a DEFAULT was stated, never on the row's own `value`:
+// materialize writes `value: ""` (a string) for a no-default entry, so an empty
+// value cannot tell "no default" from "the default is the empty string".
 const kindOf = (p: Parameter): TestKind =>
-  p.origin === "default" ? "default-in-force" : p.origin === "baseline" ? "absent" : "value";
+  p.origin === "default"
+    ? p.default === undefined
+      ? "default-unstated"
+      : "default-in-force"
+    : p.origin === "baseline"
+      ? "absent"
+      : "value";
 
 const deciderOf = (p: Parameter, kind: TestKind, expected: string | undefined): TestDecider => {
-  if (kind === "default-in-force") return "product-default";
+  // Unstated or not, the product is who decides an unset row's value.
+  if (kind === "default-in-force" || kind === "default-unstated") return "product-default";
   if (kind === "absent") return "vendor-removed";
   const shipped = "baseline" in p ? p.baseline : undefined;
   if (shipped === undefined) return "project";
@@ -259,6 +283,9 @@ const deciderOf = (p: Parameter, kind: TestKind, expected: string | undefined): 
 
 const expectedOf = (p: Parameter, instance: string, kind: TestKind): string | undefined => {
   if (kind === "absent") return undefined;
+  // Stated explicitly rather than left to `p.default` being undefined, so the
+  // plan's silence here is a decision a reader can find.
+  if (kind === "default-unstated") return undefined;
   if (kind === "default-in-force") return p.default;
   const per = "instances" in p ? p.instances : undefined;
   return per === undefined ? ("value" in p ? p.value : undefined) : per.find((i) => i.name === instance)?.value;

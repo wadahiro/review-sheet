@@ -54,7 +54,7 @@ type Words = {
   // otherwise read as an ordinary "not run".
   functionalHead: string; functionalLead: string; consentNeeded: string;
   count: string; done: string; todo: string; result: string; unstated: string;
-  defaults: (n: number, ok: number, ng: number) => string;
+  defaults: (n: number, ok: number, ng: number, notRun: number) => string;
   ranAt: (at: string, hosts: string) => string; notRunYet: string;
   excludedHead: string; excludedCols: string[]; taxonomyCols: string[];
   excludedNone: string;
@@ -98,8 +98,12 @@ const T: Record<TestDocLang, Words> = {
     todo: "未実施",
     result: "判定",
     unstated: "対象外・確認済み",
-    defaults: (n: number, ok: number, ng: number) =>
-      `設定していない ${n} 項目が製品の既定値のままであることは、同じ実行で確認している（OK ${ok} / NG ${ng}）。個々の行はパラメータシート側に出る。`,
+    defaults: (n: number, ok: number, ng: number, notRun: number) =>
+      `設定していない ${n} 項目が製品の既定値のままであることは、同じ実行で確認している（OK ${ok} / NG ${ng}）。` +
+      // 確認できなかった分を数に入れたまま「確認している」と書くと、この文
+      // 自体が検査していない行を検査済みに見せる。
+      (notRun > 0 ? `うち ${notRun} 項目は確認できていない（理由は各行に出る）。` : "") +
+      "個々の行はパラメータシート側に出る。",
     ranAt: (at: string, hosts: string) => `実施日時: ${at} ／ 対象ホスト: ${hosts}`,
     notRunYet: "実施日時: — ／ 対象ホスト: — （未実施）",
     excludedHead: "対象外",
@@ -162,8 +166,12 @@ const T: Record<TestDocLang, Words> = {
     todo: "Not run",
     result: "Result",
     unstated: "Out of scope, recorded",
-    defaults: (n: number, ok: number, ng: number) =>
-      `${n} unset parameter(s) were confirmed to be on the product's own default in the same run (OK ${ok} / NG ${ng}); each one appears on the parameter sheet.`,
+    defaults: (n: number, ok: number, ng: number, notRun: number) =>
+      `${n} unset parameter(s) were confirmed to be on the product's own default in the same run (OK ${ok} / NG ${ng})` +
+      // Counting what was not checked inside a sentence that says "confirmed"
+      // makes the sentence itself the green check this release removed.
+      (notRun > 0 ? `, of which ${notRun} could not be checked (each row says why)` : "") +
+      `; each one appears on the parameter sheet.`,
     ranAt: (at: string, hosts: string) => `Run at: ${at} / hosts: ${hosts}`,
     notRunYet: "Run at: — / hosts: — (not run)",
     excludedHead: "Out of scope",
@@ -405,8 +413,14 @@ export function renderTestDoc(
   const mine = plan.items.filter((i) => i.unit === unitName);
   const index = answerIndex(results);
   const instances = [...new Set(mine.map((i) => i.target.instance))];
-  const shown = mine.filter((i) => opts.includeDefaults === true || i.kind !== "default-in-force");
-  const defaults = mine.filter((i) => i.kind === "default-in-force");
+  // An unset row is an unset row whether or not a default was stated for it
+  // (testplan.ts's `default-unstated`): `includeDefaults` is a reader's choice
+  // about the rows nobody set, and sorting the unstated ones into the main
+  // table instead would put them in front of every reader who asked not to see
+  // them — the only visible difference being an empty default cell.
+  const unset = (i: TestItem): boolean => i.kind === "default-in-force" || i.kind === "default-unstated";
+  const shown = mine.filter((i) => opts.includeDefaults === true || !unset(i));
+  const defaults = mine.filter(unset);
   // Items of this unit test like any other — planned, counted and covered
   // beside the derived ones, and rendered inside the environment they belong to
   // rather than in a section of their own. Which half of the document a tool
@@ -505,7 +519,12 @@ export function renderTestDoc(
     } else {
       summaryBlock.push(
         "",
-        t.defaults(defaults.length, dAnswered.filter((r) => r.status === "pass").length, dAnswered.filter((r) => r.status === "fail").length)
+        t.defaults(
+          defaults.length,
+          dAnswered.filter((r) => r.status === "pass").length,
+          dAnswered.filter((r) => r.status === "fail").length,
+          defaults.length - dAnswered.length
+        )
       );
     }
   }

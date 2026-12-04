@@ -3893,7 +3893,14 @@ review-sheet generate  -i input.json --evidence results.json -o sheet.html
 from a row's `origin`: a row this project set is checked against its value in
 that environment (`kind: "value"`), an unset row asserts the product's own
 default still applies (`default-in-force`), and a row the vendor shipped and
-this project removed asserts that no line carries it (`absent`). An item cannot
+this project removed asserts that no line carries it (`absent`). An unset row
+whose default NOBODY STATED is a fourth kind (`default-unstated`): the pass that
+an unset row's check produces means "so the documented default applies", which
+needs a documented default, so such a row is `not_run` with the reason rather
+than a green check — while the other direction still holds, since a key the
+sheet says nobody sets and the deployed file DOES set is wrong whatever the
+default is. It arises from a dictionary entry carrying no `default`, which
+`materialize` normally drops and `include_no_default` opts back in. An item cannot
 be missing for a row that exists — that is the whole reason to derive rather
 than write, since the sentence such a document always carries ("every setting in
 the design is covered") is otherwise a promise nothing keeps.

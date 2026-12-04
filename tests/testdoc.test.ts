@@ -809,3 +809,40 @@ describe("the date a row carries", () => {
     expect(ran(r)).toContain("2026-10-05");
   });
 });
+
+// The defaults SUMMARY stands in for rows the record does not list, so it is
+// the one sentence a reader judges them by — and it used to say every one of
+// them was "confirmed on the product's own default", counting the rows the run
+// could not check at all. A `default-unstated` row (testplan.ts) is never
+// checkable in that direction, which is what made the overstatement reachable
+// on purpose rather than by accident: the sentence itself became the green
+// check the plan had just stopped giving.
+describe("the sentence that stands in for the rows it does not list", () => {
+  const withUnstated = (): TestPlan => {
+    const p = plan();
+    p.items.push({
+      target: { sheet: "os", path: ["httpd.conf"], key: "AcceptFilter", instance: "local" },
+      unit: "server", component: "httpd.conf", kind: "default-unstated", decider: "product-default",
+    } as TestPlan["items"][number]);
+    return p;
+  };
+  const withUnstatedResult = (): TestResults => {
+    const r = results();
+    r.results.push({
+      target: { sheet: "os", key: "AcceptFilter", instance: "local" },
+      status: "not_run", reason: "no default is stated for it",
+    });
+    return r;
+  };
+
+  it("says how many of the unset rows it could not check", () => {
+    const b = renderTestDoc(withUnstated(), withUnstatedResult(), "server", {});
+    expect(b["test:summary"]).toContain("うち 1 項目は確認できていない");
+  });
+
+  it("says nothing of the kind when every unset row was checked", () => {
+    const b = renderTestDoc(plan(), results(), "server", {});
+    expect(b["test:summary"]).toContain("製品の既定値のままである");
+    expect(b["test:summary"]).not.toContain("確認できていない");
+  });
+});
