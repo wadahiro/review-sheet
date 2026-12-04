@@ -53,7 +53,13 @@ export type DictionaryParam = {
   // not.
   label?: LangText;
   description?: LangText;
-  // The product's own default. A map instead of a scalar when the product does
+  // The value in force on a system running this product at this version when
+  // the project's files do not set the key. HOW that is known is
+  // `default_basis` (or the document's `defaults_basis`) — see DefaultBasis:
+  // the claim is one thing, the strength of the evidence for it another, and
+  // for as long as this field alone existed the two could not be told apart.
+  //
+  // A map instead of a scalar when the product does
   // not have ONE — httpd's `StartServers` is 3 under the event and worker MPMs
   // and 5 under prefork, and all three ship in the same package, so a
   // dictionary that picked one would be asserting a deployment's choice as the
@@ -64,6 +70,42 @@ export type DictionaryParam = {
   // is built without knowing it. Resolved once, in loadBindSources, so
   // everything downstream sees the scalar it always saw.
   default?: string | number | boolean | Record<string, string | number | boolean>;
+  // This entry's own basis, overriding the document's. Same shape as
+  // `provenance`: a document says what it read MOST of its defaults from, and
+  // an entry that differs says so itself — a dictionary re-emitted from a
+  // measurement carries `applied` at the document level and `declared` on the
+  // handful of keys the measurement could not reach.
+  default_basis?: DefaultBasis;
+  // The write path REFUSES to leave this key out: there is no value in force
+  // when it is absent, because absent is not a state the product accepts. Not
+  // a default and not the lack of one — a third thing, and the only one of the
+  // three that says something about every system rather than about this
+  // dictionary's knowledge.
+  //
+  // `true` only, and only on a REFUSAL that was observed: a key that merely
+  // looks mandatory is a key whose default nobody established, which is what
+  // leaving both this and `default` out already says. Carries no `default`, and
+  // the schema refuses the pair.
+  required?: true;
+  // The value in force depends on ANOTHER of this product's settings: the
+  // membership attribute a directory mapper applies is `uid` for most servers
+  // and `cn` where the sheet's own `vendor` row says Active Directory.
+  //
+  // Deliberately NOT the binding's `variant:` (which resolves httpd's MPM
+  // defaults), and the difference is where the discriminator lives: an MPM is
+  // a deployment-wide choice the project declares once, while this one is a
+  // VALUE ON THE SHEET — one sheet can hold two directory stores of different
+  // vendors, so a per-binding declaration would be both a second place to
+  // maintain the fact and unable to express it.
+  //
+  // Carries no `default` (the schema refuses the pair): a dictionary that
+  // picked one branch would assert one deployment's answer as the product's.
+  // `absent` is the value in force when the deciding key is itself unset.
+  default_by?: {
+    key: string;
+    values: Record<string, string | number | boolean>;
+    absent?: string | number | boolean;
+  };
   type?: string;
   // Where/when the setting applies, in the product's own terms (Keycloak's
   // build-time vs runtime, an nginx directive's valid context). Documentation.
@@ -221,6 +263,9 @@ export const DICTIONARY_PARAM_FIELDS = [
   "label",
   "description",
   "default",
+  "default_basis",
+  "required",
+  "default_by",
   "type",
   "scope",
   "group",
@@ -235,13 +280,39 @@ export const DICTIONARY_PARAM_FIELDS = [
   "provenance",
 ] as const;
 
-export const DICTIONARY_DOC_FIELDS = ["product", "version", "provenance", "coverage", "generated_by", "docs_url", "block_label", "defaults_from", "parameters"] as const;
+export const DICTIONARY_DOC_FIELDS = [
+  "product", "version", "provenance", "coverage", "generated_by", "docs_url",
+  "block_label", "defaults_from", "defaults_basis", "parameters",
+] as const;
 
 type Empty<T extends never> = T;
 type _ParamFieldsCoverType = Empty<Exclude<keyof DictionaryParam, (typeof DICTIONARY_PARAM_FIELDS)[number]>>;
 type _ParamFieldsAreReal = Empty<Exclude<(typeof DICTIONARY_PARAM_FIELDS)[number], keyof DictionaryParam>>;
 type _DocFieldsCoverType = Empty<Exclude<keyof DictionaryDoc, (typeof DICTIONARY_DOC_FIELDS)[number]>>;
 type _DocFieldsAreReal = Empty<Exclude<(typeof DICTIONARY_DOC_FIELDS)[number], keyof DictionaryDoc>>;
+
+// HOW a `default` is known — the strength of the evidence behind it, which the
+// one value slot cannot carry and which every consumer that judges an unset row
+// has to read.
+//
+// It exists because "default" turned out to mean several different things at
+// once across the dictionaries already shipped, and the weakest of them was
+// indistinguishable from the strongest on the sheet. Measured on one product's
+// component registry: of 36 defaults a registry DECLARED, 6 were not what the
+// product applies when the key is absent — a 17% error rate wearing the same
+// appearance as a value read off a running system.
+//
+//   applied     the product itself reports, or was made to show, the value it
+//               runs with when nothing sets the key
+//   shipped      read from a file the distribution installs (`defaults_from`
+//               names it) — what is in force for a policy that omits the key
+//   declared    a registry in the product's own code states it, and that
+//               registry is NOT shown to be what the read path consults
+//   documented  the product's manual or prose states it
+//
+// Not a provenance (that is who to trust for WORDING, per language) and not a
+// coverage (that is how much of the option space is listed).
+export type DefaultBasis = "applied" | "shipped" | "declared" | "documented";
 
 export type DictionaryDoc = {
   product: string;
@@ -268,6 +339,16 @@ export type DictionaryDoc = {
   // dictionary reads its defaults from one place; the per-entry form waits for
   // a dictionary that genuinely mixes the two.
   defaults_from?: string;
+  // The basis every `default` in this document has unless its own entry says
+  // otherwise — see DefaultBasis. Document-level because a dictionary reads its
+  // defaults from one place, the same reason `defaults_from` is.
+  //
+  // Absent is read as the WEAKEST class (`documented`) and reported by
+  // dictionary name rather than refused: no dictionary written before this
+  // field existed carries it, and a hard error would reject every one of them
+  // at once. It becomes an error for a dictionary a generator emits once every
+  // emitter stamps its own.
+  defaults_basis?: DefaultBasis;
   // Document-level default provenance, same LangProvenance widening as
   // DictionaryParam.provenance above — a doc-level map is what lets nginx/
   // httpd (hand-transcribed English, community-translated Japanese) declare
@@ -354,6 +435,51 @@ export function parseDictionary(path: string, content: string): DictionaryDoc {
   if (contradictions.length > 0) {
     throw new Error(
       `${path}: ${contradictions.length} contradictory alias(es):\n` + contradictions.map((c) => `  ${c}`).join("\n")
+    );
+  }
+  // WHAT AN ENTRY SAYS ABOUT ABSENCE — one statement per entry, never two.
+  //
+  // `default` says what is in force when the key is absent, `required` says
+  // absence is not a state the product accepts, and `default_by` says the
+  // answer depends on another setting. Any two of them contradict. Checked
+  // here rather than in the schema because ajv renders the `not` that expresses
+  // this as "must NOT be valid", naming neither field — and an author reading
+  // that about a 400-entry dictionary learns nothing.
+  const absence: string[] = [];
+  for (const [key, entry] of Object.entries(doc.parameters)) {
+    const said = [
+      entry.default !== undefined ? "default" : undefined,
+      entry.required !== undefined ? "required" : undefined,
+      entry.default_by !== undefined ? "default_by" : undefined,
+    ].filter((x): x is string => x !== undefined);
+    if (said.length > 1) {
+      absence.push(
+        `"${key}" states ${said.join(" and ")} — these are three different answers to ` +
+          `"what is in force when nobody sets this", and an entry has one`
+      );
+    }
+  }
+  if (absence.length > 0) {
+    throw new Error(
+      `${path}: ${absence.length} entr(ies) saying two things about absence:\n` + absence.map((c) => `  ${c}`).join("\n")
+    );
+  }
+  // A `default_by` names the setting that DECIDES this one, and a name no entry
+  // of this dictionary has decides nothing: the row would be published as
+  // "depends on something", with no way for any consumer to say on what. The
+  // schema cannot ask this — it is a reference INTO the same document — and the
+  // failure is the silent-typo kind the whole dictionary schema exists to
+  // remove, so it is a hard error naming every offender at once. An ALIAS
+  // counts, because an alias is a second spelling of one setting and the binder
+  // reads it as that key.
+  const dangling = Object.entries(doc.parameters)
+    .filter(([, e]) => e.default_by !== undefined)
+    .filter(([, e]) => !Object.hasOwn(doc.parameters, e.default_by!.key) && !claimed.has(e.default_by!.key))
+    .map(([key, e]) => `"${key}" depends on "${e.default_by!.key}", which this dictionary does not have`);
+  if (dangling.length > 0) {
+    throw new Error(
+      `${path}: ${dangling.length} default_by reference(s) to a key that is not here:\n` +
+        dangling.map((c) => `  ${c}`).join("\n")
     );
   }
   return doc;
@@ -891,14 +1017,19 @@ export function renderDictionary(doc: DictionaryDoc, opts?: { generator?: string
   // `coverage` sits next to `provenance` — both are document-level trust
   // claims about `parameters` (how much the wording is worth vs. how much of
   // the product it accounts for).
-  const ordered = {
-    product: doc.product,
-    version: doc.version,
-    ...(doc.provenance ? { provenance: doc.provenance } : {}),
-    ...(doc.coverage ? { coverage: doc.coverage } : {}),
-    ...(doc.generated_by ? { generated_by: doc.generated_by } : {}),
-    ...(doc.docs_url ? { docs_url: doc.docs_url } : {}),
-    parameters: doc.parameters,
-  };
+  // Built from the PINNED field list rather than spelled out, because spelling
+  // it out meant a field could be added to the type, to the list and to the
+  // schema — all three places the pin checks — and still be dropped here, with
+  // nothing to notice: `defaults_from` and `block_label` both were, so a
+  // generator setting either lost it on the way to the file it was writing.
+  // `parameters` goes last, which is the one ordering decision worth keeping:
+  // the header of a file a person opens should not be below a thousand entries.
+  const ordered: Record<string, unknown> = {};
+  for (const field of DICTIONARY_DOC_FIELDS) {
+    if (field === "parameters") continue;
+    const v = doc[field];
+    if (v !== undefined) ordered[field] = v;
+  }
+  ordered.parameters = doc.parameters;
   return `${header}\n${stringify(ordered, { lineWidth: 0 })}`;
 }

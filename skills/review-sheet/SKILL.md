@@ -3492,6 +3492,50 @@ directives correctly from the docs) or `official` wording at `full` coverage
 (a mechanical parse of the docs' own generated index — see below) — the same
 document-level `provenance` says nothing about which.
 
+#### Where a default came from: `defaults_basis`
+
+`default` states ONE claim — *this is the value in force when the project's
+files do not set the key* — and `defaults_basis` (document level, or
+`default_basis` on an entry that differs) states how strongly that is known:
+
+| basis | evidence |
+| --- | --- |
+| `applied` | the product itself reports, or was made to show, the value it runs with when nothing sets the key |
+| `shipped` | read from a file the distribution installs — `defaults_from` must name it |
+| `declared` | a registry in the product's own code states it, and that registry is **not** shown to be what the read path consults |
+| `documented` | the product's manual or prose states it |
+
+It exists because the weakest of these was indistinguishable from the strongest
+on the sheet, and the gap is not theoretical: measured against one product's
+own component registry, **6 of 36 declared defaults were not what the product
+applies** when the key is absent. A registry's `defaultValue` is often what a
+product's admin console PRE-FILLS INTO A FORM, which the server then stores —
+a different fact from what the server does with a key nobody stored at all.
+
+Absent is read as `documented`, the weakest class, and reported rather than
+refused: no dictionary written before the field carries it.
+
+Two states are **not** defaults and have fields of their own, because
+publishing them as defaults is how a sheet asserts a value the product does not
+have:
+
+- **`required: true`** — the write path refuses to leave the key out, so no
+  value is in force when it is absent. Only on an *observed* refusal: a key
+  that merely looks mandatory is a key whose default nobody established, which
+  is what stating neither already says.
+- **`default_by: { key, values, absent? }`** — the value in force depends on
+  another of this product's settings (a directory mapper's membership attribute
+  is `uid` for most servers and `cn` under Active Directory). Deliberately not
+  the binding's `variant:`: an MPM is a deployment-wide choice the project
+  declares once, while this discriminator is **a value on the sheet**, and one
+  sheet can hold two stores of different vendors.
+
+An entry states at most ONE of `default` / `required` / `default_by`: they are
+three different answers to "what is in force when nobody sets this". The loader
+refuses two, naming both fields — and refuses a `default_by` naming a key the
+dictionary does not have, which the schema cannot see because it is a reference
+into the same document.
+
 #### Coverage: `full` or `partial`?
 
 `coverage: full` is a claim that `parameters` **enumerates the product's own

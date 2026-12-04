@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "review-sheet dictionary",
-  "description": "<product>@<version>.yml \u2014 what a PRODUCT says about its own settings. Written wholesale by an extraction; a hand edit belongs in <product>@<version>.overlay.yml, whose accepted fields are deliberately narrower.",
+  "description": "<product>@<version>.yml — what a PRODUCT says about its own settings. Written wholesale by an extraction; a hand edit belongs in <product>@<version>.overlay.yml, whose accepted fields are deliberately narrower.",
   "type": "object",
   "required": [
     "product",
@@ -35,7 +35,7 @@
       "$ref": "#/definitions/url"
     },
     "block_label": {
-      "description": "What this format's own documentation calls a block its SYNTAX leaves unnamed \u2014 logrotate(8) says \"log file definition\" for `/var/log/x { \u2026 }`, which opens with its patterns and no keyword. A document-level fact, because it is one word for every such block in the format, not a per-entry one. Absent for a format whose blocks name themselves (httpd writes `Directory`), which is most of them. The parser never supplies this: a word for a thing the file does not name is documentation, and the sheet marks it so a reader never mistakes it for their own text.",
+      "description": "What this format's own documentation calls a block its SYNTAX leaves unnamed — logrotate(8) says \"log file definition\" for `/var/log/x { … }`, which opens with its patterns and no keyword. A document-level fact, because it is one word for every such block in the format, not a per-entry one. Absent for a format whose blocks name themselves (httpd writes `Directory`), which is most of them. The parser never supplies this: a word for a thing the file does not name is documentation, and the sheet marks it so a reader never mistakes it for their own text.",
       "$ref": "#/definitions/langText"
     },
     "parameters": {
@@ -49,9 +49,19 @@
       }
     },
     "defaults_from": {
-      "description": "WHERE this document's `default` values were read, when a file the DISTRIBUTION ships supplied them rather than the product's own documentation \u2014 logrotate's dictionary takes them from the /etc/logrotate.conf its package installs, so `rotate` reads 4 while logrotate(8) says the default is 0. Both are true one layer apart, and the sheet shows this beside the value so the row does not read as broken. Document-level, because a dictionary reads its defaults from one place; absent means the product documents its own, which is the ordinary case. An extraction emits it mechanically when it was pointed at such a file \u2014 never hand-written.",
+      "description": "WHERE this document's `default` values were read, when a file the DISTRIBUTION ships supplied them rather than the product's own documentation — logrotate's dictionary takes them from the /etc/logrotate.conf its package installs, so `rotate` reads 4 while logrotate(8) says the default is 0. Both are true one layer apart, and the sheet shows this beside the value so the row does not read as broken. Document-level, because a dictionary reads its defaults from one place; absent means the product documents its own, which is the ordinary case. An extraction emits it mechanically when it was pointed at such a file — never hand-written.",
       "type": "string",
       "minLength": 1
+    },
+    "defaults_basis": {
+      "enum": [
+        "applied",
+        "shipped",
+        "declared",
+        "documented"
+      ],
+      "description": "How a `default` in this document is known, strongest first. `applied`: the product itself reports, or was made to show, the value it runs with when nothing sets the key. `shipped`: read from a file the distribution installs, named by `defaults_from`. `declared`: a registry in the product's own code states it, and that registry is not shown to be what the read path consults. `documented`: the product's manual states it. Measured on one component registry, 6 of 36 DECLARED defaults were not what the product applies when the key is absent — which is why the class travels with the value instead of being argued about per product.",
+      "$comment": "Document-level, like `defaults_from`: a dictionary reads its defaults from one place. Absent is read as `documented`, the weakest class, and reported rather than refused — no dictionary predating this field carries it."
     }
   },
   "definitions": {
@@ -130,7 +140,7 @@
           "$ref": "#/definitions/langText"
         },
         "default": {
-          "description": "What the PRODUCT documents as this key's value when the setting is absent. Not `baseline`, which is what a given distribution SHIPPED: httpd's own documentation says `ServerRoot` defaults to /usr/local/apache while the RHEL package compiles in /etc/httpd, and a sheet that conflated them would tell a reviewer the wrong thing about an untouched key. When the defaults here were themselves read out of a shipped file rather than the documentation, the document says so once in `defaults_from`.",
+          "description": "The value in force on a system running this product at this version when the project's files do not set the key. HOW that is known is `default_basis`, or the document's `defaults_basis`. Not `baseline`, which is what a given distribution SHIPPED: httpd's own documentation says `ServerRoot` defaults to /usr/local/apache while the RHEL package compiles in /etc/httpd. A map instead of a scalar where the product has no single answer (httpd's `StartServers` is 3 under event/worker and 5 under prefork); which one applies is the project's to declare, via `variant:` on the binding.",
           "oneOf": [
             {
               "type": [
@@ -164,7 +174,7 @@
           "minLength": 1
         },
         "group": {
-          "description": "The product's own grouping. A string or a path; `null` states that the product edits this field OUTSIDE its tab structure (a page-header toggle, a create-time wizard) \u2014 absent means no grouping was found, which is a gap, while null means there is none to find.",
+          "description": "The product's own grouping. A string or a path; `null` states that the product edits this field OUTSIDE its tab structure (a page-header toggle, a create-time wizard) — absent means no grouping was found, which is a gap, while null means there is none to find.",
           "anyOf": [
             {
               "type": "string",
@@ -240,11 +250,60 @@
               "additionalProperties": false
             }
           ]
+        },
+        "default_basis": {
+          "enum": [
+            "applied",
+            "shipped",
+            "declared",
+            "documented"
+          ],
+          "description": "How a `default` in this document is known, strongest first. `applied`: the product itself reports, or was made to show, the value it runs with when nothing sets the key. `shipped`: read from a file the distribution installs, named by `defaults_from`. `declared`: a registry in the product's own code states it, and that registry is not shown to be what the read path consults. `documented`: the product's manual states it. Measured on one component registry, 6 of 36 DECLARED defaults were not what the product applies when the key is absent — which is why the class travels with the value instead of being argued about per product.",
+          "$comment": "This entry's own basis, overriding the document's — for the handful of keys a measurement could not reach in a dictionary that otherwise measured."
+        },
+        "required": {
+          "const": true,
+          "description": "The write path REFUSES to leave this key out, so no value is in force when it is absent. Only on an observed refusal: a key that merely looks mandatory is a key whose default nobody established, which is what leaving both this and `default` out already says."
+        },
+        "default_by": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "values"
+          ],
+          "description": "The value in force depends on ANOTHER of this product's settings. Carries no `default`: a dictionary that picked one branch would assert one deployment's answer as the product's fact.",
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "The deciding parameter, which must be a key of this same dictionary — checked by the loader, which the schema cannot do."
+            },
+            "values": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "The value in force, per value of the deciding key."
+            },
+            "absent": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The value in force when the deciding key is itself unset."
+            }
+          }
         }
       },
       "allOf": [
         {
-          "$comment": "A container groups other objects and has no value of its own, so it has no default either \u2014 and a default here is an object, which is not what the field may hold. This pairing is what materialize reads to keep such an entry out of the inventory.",
+          "$comment": "A container groups other objects and has no value of its own, so it has no default either — and a default here is an object, which is not what the field may hold. This pairing is what materialize reads to keep such an entry out of the inventory.",
           "if": {
             "properties": {
               "kind": {
@@ -287,6 +346,19 @@
               }
             }
           }
+        },
+        {
+          "$comment": "A basis is how a DEFAULT is known, so it says nothing without one — and stamping an entry that states no default is exactly how a dictionary would look measured without having measured anything.",
+          "if": {
+            "required": [
+              "default_basis"
+            ]
+          },
+          "then": {
+            "required": [
+              "default"
+            ]
+          }
         }
       ]
     },
@@ -299,7 +371,7 @@
       "properties": {
         "value": {
           "type": "string",
-          "description": "The STORED form, verbatim \u2014 what a config file holds. Never a display form."
+          "description": "The STORED form, verbatim — what a config file holds. Never a display form."
         },
         "label": {
           "$ref": "#/definitions/langText"
@@ -354,5 +426,41 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "$comment": "`shipped` means the value was read from a file the distribution installs, so the document must say WHICH file. Without this the strongest-looking claim after `applied` would be unverifiable.",
+      "if": {
+        "properties": {
+          "defaults_basis": {
+            "const": "shipped"
+          }
+        },
+        "required": [
+          "defaults_basis"
+        ]
+      },
+      "then": {
+        "required": [
+          "defaults_from"
+        ]
+      }
+    },
+    {
+      "$comment": "And the other way: a document naming the file its defaults came from, while claiming a basis that did not come from a file, states two incompatible things. Only checked when a basis is stated at all — every dictionary predating the field names its file without one.",
+      "if": {
+        "required": [
+          "defaults_from",
+          "defaults_basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "defaults_basis": {
+            "const": "shipped"
+          }
+        }
+      }
+    }
+  ]
 }
