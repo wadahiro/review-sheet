@@ -32,7 +32,7 @@ export function optionsText(options: { value: string; label?: unknown }[] | unde
 }
 
 export type FieldDiff = {
-  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "default_method";
+  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "prefill" | "default_method";
   from?: string;
   to?: string;
 };
@@ -313,13 +313,20 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
 
   // The product's facts about the setting. Compared on `en`, like the prose
   // above, so a translation a newer dictionary adds is not a changed option.
-  const specOf = (p: ParamData | undefined, field: "type" | "scope" | "options"): string | undefined => {
+  const specOf = (p: ParamData | undefined, field: "type" | "scope" | "options" | "prefill"): string | undefined => {
     if (field === "options") {
       return p?.options === undefined ? undefined : p.options.map((o) => `${o.value}=${pickLang(o.label, "en") ?? ""}`).join("\n");
     }
+    // A first-class field rather than an `extra` entry, unlike type and scope
+    // beside it — and compared for the same reason they are: a release that
+    // changes what its own console offers has changed what every operator of it
+    // will type. NOT folded in with `default`, which is a claim about what
+    // applies when nobody types anything; the two have been measured to
+    // disagree, so a comparison that merged them would report one as the other.
+    if (field === "prefill") return p?.prefill;
     return p?.extra?.[field];
   };
-  for (const field of ["type", "scope", "options"] as const) {
+  for (const field of ["type", "scope", "options", "prefill"] as const) {
     const f = specOf(from, field);
     const t = specOf(to, field);
     if (f !== t) fields.push({ field, from: f, to: t });
@@ -331,7 +338,7 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
   const changed: ParamChangeKind[] = [];
   if (cells.some((c) => c.status !== "unchanged")) changed.push("value");
   if (fields.some((f) => f.field === "default")) changed.push(unset(from) && unset(to) ? "effective" : "default");
-  if (fields.some((f) => f.field === "type" || f.field === "scope" || f.field === "options")) changed.push("spec");
+  if (fields.some((f) => f.field === "type" || f.field === "scope" || f.field === "options" || f.field === "prefill")) changed.push("spec");
   if (fields.some((f) => f.field === "default_method")) changed.push("method");
   if (fields.some((f) => f.field === "description" || f.field === "remarks")) changed.push("doc");
 

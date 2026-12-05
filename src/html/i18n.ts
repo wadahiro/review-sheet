@@ -23,6 +23,11 @@ type Messages = {
   // Table headers
   paramName: string;
   defaultValue: string;
+  // The word that keeps `prefill` from being read as a default. It names the
+  // SCREEN, because that is the whole content of the claim: the product's form
+  // offers this, and what the product applies when the key is absent is a
+  // different question nobody here has answered.
+  formShows: string;
   usesDefault: string;
   notInThisFile: string;
   scopeSharedHint: string;
@@ -294,6 +299,7 @@ const ja: Messages = {
   sheetList: "シート一覧",
   paramName: "設定項目",
   defaultValue: "デフォルト値",
+  formShows: "画面の初期値",
   usesDefault: "デフォルト値を利用",
   notInThisFile: "この環境のファイルにはない",
   scopeSharedHint: "この値は全環境で 1 箇所に定義されています。指摘の範囲を選んでください。",
@@ -488,6 +494,7 @@ const en: Messages = {
   sheetList: "Sheets",
   paramName: "Parameter",
   defaultValue: "Default",
+  formShows: "form shows",
   usesDefault: "Uses default",
   notInThisFile: "Not in this file",
   scopeSharedHint: "This value is defined once for every environment. Choose the scope of your finding.",

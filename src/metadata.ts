@@ -191,6 +191,11 @@ export type MetadataResult = {
   // DictionaryDoc.defaults_from. Travels with the default so a reader meets the
   // two together; a header cannot reach the person reading one row.
   default_from?: string;
+  // What the product's own screen puts in an EMPTY form — see
+  // ParameterBase.prefill. Deliberately NOT merged with or near `default`: it
+  // answers a different question, and a row with no default at all is exactly
+  // where it carries the most.
+  prefill?: string;
   // HOW STRONGLY this default is known — see types.ts's ReadingMethod. Travels
   // with the default for the same reason `default_from` does: a row is read one
   // row at a time, and a document-level claim cannot reach the person reading
@@ -282,6 +287,9 @@ export type ResolvedMetadata = {
   composite?: MetadataResult["composite"];
   // Where a default came from — see MetadataEntry.default_from.
   default_from?: string;
+  // What the product's own screen puts in an EMPTY form — see
+  // ParameterBase.prefill.
+  prefill?: string;
   // How strongly this default is known — see MetadataEntry.default_method.
   default_method?: ReadingMethod;
   // The product's word for presence — see MetadataEntry.presence_label.
@@ -299,7 +307,12 @@ export type ResolvedMetadata = {
 // `default_by` merges here and NOT as a DEFAULT_COMPANION: a companion rides
 // along with a `default` from the same result, and this field exists precisely
 // for the rows that have no default for it to ride with.
-const PLAIN_MERGE_FIELDS = ["default", "default_by", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
+// `prefill` merges here and deliberately NOT as a DEFAULT_COMPANION: a
+// companion is a statement ABOUT a default and rides along with one, while this
+// is a statement about the product's SCREEN — it is at its most useful on
+// exactly the rows that have no default for a companion to ride with, which is
+// the same argument `default_by` above makes.
+const PLAIN_MERGE_FIELDS = ["default", "default_by", "prefill", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
 
 // WHAT A DEFAULT CAME WITH, and why it is not in the list above.
 //

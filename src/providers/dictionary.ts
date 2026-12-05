@@ -1254,6 +1254,12 @@ const dictionaryProvider: MetadataProvider = {
       // method is how a DEFAULT was read, and an entry with none has nothing
       // for it to describe.
       default_method: inForce !== undefined ? forceReading?.method : undefined,
+      // What the product's own screen puts in an EMPTY form. Carried whether or
+      // not a default came with it — unlike `default_from` and `default_method`
+      // above, which describe a default and have nothing to say without one.
+      // This one is a statement in its own right, and the row with no default
+      // is where it matters most.
+      prefill: entry.prefill === undefined ? undefined : String(entry.prefill),
       // Only the word travels. Whether the row IS presence was decided when the
       // file was read; a dictionary that could decide it would make the same
       // model verify differently depending on which dictionaries are on disk.

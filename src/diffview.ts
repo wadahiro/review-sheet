@@ -112,9 +112,9 @@ export function buildDiffModel(
       // list. Gated on what diffParam found, so the two can never disagree
       // about whether something changed.
       for (const f of classified.fields) {
-        if (f.field !== "type" && f.field !== "scope" && f.field !== "options") continue;
+        if (f.field !== "type" && f.field !== "scope" && f.field !== "options" && f.field !== "prefill") continue;
         const text = (p: ParamData): string | undefined =>
-          f.field === "options" ? optionsText(p.options, "en") : p.extra?.[f.field];
+          f.field === "options" ? optionsText(p.options, "en") : f.field === "prefill" ? p.prefill : p.extra?.[f.field];
         const was = text(from) ?? "";
         const now = text(to) ?? "";
         if (was === now) continue;
@@ -122,7 +122,12 @@ export function buildDiffModel(
         // other changed field. Only where the row has a column for it: `options`
         // is a structured list on a row that has no text column for it, and a
         // stray `extra` entry there would be a value nothing displays.
-        if (to.extra?.[f.field] !== undefined || from.extra?.[f.field] !== undefined) {
+        // …and `prefill` is a first-class field, not an `extra` column, so the
+        // old value goes on the row itself — the default column's annotation is
+        // the place it renders, and that is the place the reader looks.
+        if (f.field === "prefill") {
+          param.prefill = was === "" ? undefined : was;
+        } else if (to.extra?.[f.field] !== undefined || from.extra?.[f.field] !== undefined) {
           param.extra = { ...(param.extra ?? {}), [f.field]: was };
         }
         reviews.push({ id: `diff:${path}:${key}:${f.field}`, status: "pending", target: { sheet, category: path, param: key, field: f.field }, changes: [{ field: f.field, current: was, suggested: now }] });

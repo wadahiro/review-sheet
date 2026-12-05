@@ -409,6 +409,14 @@ function enrichParam(
       if (resolved.default_method !== undefined) param.default_method = resolved.default_method;
       wrote = true;
     }
+    // NOT inside the `default` branch above, and that is the whole point: a
+    // row whose default nobody measured is where the form's own value is worth
+    // the most, and gating it on a default would have hidden it in exactly
+    // that case. Fill-only like every other field.
+    if (resolved.prefill !== undefined && param.prefill === undefined) {
+      param.prefill = resolved.prefill;
+      wrote = true;
+    }
     if (resolved.remarks !== undefined && param.remarks === undefined) {
       param.remarks = resolved.remarks;
       wrote = true;

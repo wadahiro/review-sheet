@@ -1342,7 +1342,7 @@ function MenuItem({ label, onClick, danger }: { label: string; onClick: () => vo
 // Reviewable cell component
 // ============================================================
 
-function ReviewableCell({ value, display, target, field, reviews, reviewEnabled, onOpenReview, className, isCode, badge, subline, unsetLabel, valueLabel, sharedRow, prose, anchorId, t }: {
+function ReviewableCell({ value, display, target, field, reviews, reviewEnabled, onOpenReview, className, isCode, badge, subline, unsetLabel, valueLabel, prefill, sharedRow, prose, anchorId, t }: {
   value: string;
   // THE ADDRESS OF THIS CELL, where the cell is what answers for a row.
   //
@@ -1391,6 +1391,13 @@ function ReviewableCell({ value, display, target, field, reviews, reviewEnabled,
   // What the product's own UI calls this value, shown BESIDE it and never
   // folded into it — see the render below.
   valueLabel?: string;
+  // WHAT THE PRODUCT'S FORM OFFERS for this setting — rendered in a span of its
+  // own rather than through `valueLabel`, which is the OPTION name for the
+  // value actually shown. The two sit in the same place and are different
+  // claims, and a shared class would leave no way to tell them apart in a test
+  // or a stylesheet. Never folded into `value`, for the reason the option label
+  // is not: `value` is what a review, the copy button and `apply` all read.
+  prefill?: string;
   // Passed straight through to the review modal (see CellToolCtx.sharedRow).
   sharedRow?: boolean;
   // True when this row is currently struck through.
@@ -1454,12 +1461,18 @@ function ReviewableCell({ value, display, target, field, reviews, reviewEnabled,
   // one would read as if it belonged to the suggestion.
   const withOptionLabel = (v: unknown): unknown =>
     valueLabel === undefined || hasSuggestion ? v : html`${v} <span class="rs-option-label">${valueLabel}</span>`;
+  // Dropped while a suggestion is on screen, exactly as the option label is:
+  // the note describes what the row says NOW, and leaving it between a
+  // struck-through value and a proposed one reads as if it belonged to the
+  // proposal.
+  const withPrefill = (v: unknown): unknown =>
+    prefill === undefined || hasSuggestion ? v : html`${v} <span class="rs-prefill">${t.formShows} ${prefill}</span>`;
 
   const displayValue = hasSuggestion
     ? (isCode
       ? html`${current} <code class="rs-suggested">${suggestedVal || "∅"}</code>`
       : html`${current} <span class="rs-suggested">${suggestedVal || "∅"}</span>`)
-    : withOptionLabel(current);
+    : withPrefill(withOptionLabel(current));
 
   // Copy is offered on any non-empty cell (every value is worth copying); the
   // suggest action only when review is enabled.
@@ -1933,7 +1946,7 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
   // the parameter as the other axis. "values" expands to one column per instance
   // (Pattern B) or a single "value" column (Pattern A).
   type CellSpec =
-    | { kind: "review"; value: string; target: ReviewItem["target"]; field: string; className: string; isCode: boolean; copyable: boolean; unsetLabel?: string; valueLabel?: string; display?: string; sharedRow?: boolean; prose?: boolean }
+    | { kind: "review"; value: string; target: ReviewItem["target"]; field: string; className: string; isCode: boolean; copyable: boolean; unsetLabel?: string; valueLabel?: string; prefill?: string; display?: string; sharedRow?: boolean; prose?: boolean }
     | { kind: "plain"; content: string | VNode; className: string; style: string };
 
   type TableLine = {
@@ -2036,6 +2049,14 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
             : from !== undefined && shown !== "-"
               ? from
               : optionLabel(param, shown, t),
+        // What the product's own form offers — and ONLY where this cell has no
+        // answer of its own. Beside a default it would put two values in one
+        // place, where the reader has one question ("what applies if I leave
+        // this out?") and the form's value is not an answer to it. On a row
+        // with no default it is the only thing anyone knows, and the column
+        // said nothing at all before.
+        prefill:
+          shown === "-" && presenceDisplay(param, shown, t) === undefined ? param.prefill : undefined,
       };
     },
   });
@@ -2187,7 +2208,7 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
           reviews=${reviews} reviewEnabled=${reviewEnabled}
           onOpenReview=${onOpenReview}
           className=${spec.className} isCode=${spec.isCode} copyable=${spec.copyable}
-          unsetLabel=${spec.unsetLabel} valueLabel=${spec.valueLabel} display=${spec.display} sharedRow=${spec.sharedRow} prose=${spec.prose} t=${t} />`
+          unsetLabel=${spec.unsetLabel} valueLabel=${spec.valueLabel} prefill=${spec.prefill} display=${spec.display} sharedRow=${spec.sharedRow} prose=${spec.prose} t=${t} />`
       : html`<td key=${cellKey} class=${spec.className} style=${spec.style}>${spec.content}</td>`;
 
   // Freeze boundary (normal view): pin icons in the leading-column headers.

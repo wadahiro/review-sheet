@@ -129,6 +129,11 @@ export type MarkdownRow = {
   // distribution ships disagree often enough that a default with no source
   // reads as broken.
   defaultFrom?: string;
+  // What the product's own FORM offers for this row — see ParameterBase.prefill.
+  // A marker and never a cell: the default column is showing that nobody
+  // measured what applies, and writing the form's value into it as text would
+  // be read straight back as the default by the next reading of this document.
+  prefill?: string;
   // How strongly the default is known (types.ts's DefaultBasis) — a fact about
   // the PRODUCT, like `from` beside it, so it travels as a marker: without it a
   // page read back out of a folder shows the unset row's tag making its claim
@@ -371,6 +376,7 @@ function rowOf(p: ParamData, instances: string[], l: Lang, path: string[], opts:
     ...(p.absent_where_unlisted === true ? { absent: true as const } : {}),
     ...(p.presence === true ? { presence: lang(p.presence_label, l) } : {}),
     ...(p.default_from === undefined ? {} : { defaultFrom: p.default_from }),
+    ...(p.prefill === undefined ? {} : { prefill: p.prefill }),
     // Only on a row whose default is what is IN FORCE, and only for the two
     // classes the page says something about. The page qualifies the unset row's
     // tag and nothing else, so a marker on a row the project sets would be a
@@ -811,6 +817,7 @@ export function renderSheetMarkdown(doc: MarkdownSheet): string {
         (row.coveredByTest === undefined ? "" : cellMark("covertest", row.coveredByTest)) +
         (row.presence === undefined ? "" : cellMark("presence", row.presence)) +
         (row.defaultFrom === undefined ? "" : cellMark("from", row.defaultFrom)) +
+        (row.prefill === undefined ? "" : cellMark("prefill", row.prefill)) +
         (row.defaultMethod === undefined ? "" : cellMark("method", row.defaultMethod)) +
         (row.subCategory === undefined ? "" : cellMark("sub", row.subCategory.join(" / ")));
       const cells = [
@@ -1269,6 +1276,12 @@ export function liftMarkdownSheet(text: string, instances: string[], l: Lang = "
         ...(split.marks.find((m) => m.kind === "from") === undefined
           ? {}
           : { default_from: split.marks.find((m) => m.kind === "from")!.value }),
+        // A statement about the PRODUCT (its form offers this), so no edit to a
+        // value can contradict it — the rule that decides what may be a marker
+        // at all.
+        ...(split.marks.find((m) => m.kind === "prefill") === undefined
+          ? {}
+          : { prefill: split.marks.find((m) => m.kind === "prefill")!.value }),
         ...(split.marks.find((m) => m.kind === "method") === undefined
           ? {}
           : { default_method: split.marks.find((m) => m.kind === "method")!.value as ReadingMethod }),

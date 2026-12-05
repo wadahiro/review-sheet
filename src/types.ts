@@ -778,6 +778,15 @@ export type ParameterBase = {
   // supplied it rather than the product's documentation — see
   // DictionaryDoc.defaults_from. Display only.
   default_from?: string;
+  // WHAT THE PRODUCT'S OWN SCREEN PUTS IN AN EMPTY FORM for this setting, which
+  // is a different statement from `default` and must never be read as one: a
+  // console prefills a field and the product can apply something else entirely
+  // when the key is absent. Measured on Keycloak's session limiter — its form
+  // offers 3, and a realm that leaves the key out has no limit at all — so the
+  // two are not merely distinguishable in principle. Display only, and filled
+  // by enrich from the bound dictionary (DictionaryParam.prefill), whose own
+  // schema admits it from a console or registry reading and from nothing else.
+  prefill?: string;
   // WHICH INSTRUMENT read this row's `default` — see ReadingMethod. Filled by
   // enrich from the reading the dictionary's own `sources.default` cites, and
   // read by the test plan, which cannot otherwise tell a value measured on a

@@ -170,6 +170,12 @@ const MODEL = {
             // The vendor shipped it and this file dropped it — unset, but not
             // because nobody ever set it, and the sheet keeps it on the page.
             { key: "dropped", origin: "baseline", baseline: "On", description: "Dropped" },
+            // Nobody measured what applies when this key is absent, and the
+            // product's own form offers a value. The default column has nothing
+            // of its own to show, so the form's value is the only thing either
+            // reading can say — and it has to say the same thing in both, or a
+            // delivered set and the page beside it disagree about the product.
+            { key: "form_only", prefill: "3", description: "Offered by the form" },
             // A BLOCK the vendor shipped and this file dropped. Its "value" is
             // the block's own argument, which is what the block is.
             {

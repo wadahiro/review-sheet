@@ -5728,3 +5728,71 @@ describe("viewer: the palette on a sheet read side by side", () => {
     }
   });
 });
+
+// `prefill` is what the product's own screen puts in an EMPTY form, and it is
+// NOT a default: a console offers a value while the product applies something
+// else entirely when the key is absent. Measured on one real pair — a session
+// limiter whose form offers 3, in a realm where leaving the key out means no
+// limit at all — so the distinction is not theoretical, and showing the first
+// where a reader looks for the second is the failure this renders around.
+describe("viewer: what the product's form offers", () => {
+  const FORMS: ParameterSheetInput = {
+    metadata: { title: "t" },
+    sheets: [
+      {
+        name: "limits",
+        instances: ["production"],
+        categories: [
+          {
+            name: "Sessions",
+            params: [
+              // Nobody measured what applies when the key is absent, and the
+              // product's form offers 3. This is the row the field exists for.
+              { key: "session_cap", value: "9", description: "Sessions per user", prefill: "3" },
+              // A row that HAS a default. The form's value is not shown beside
+              // it: the cell already answers the question a reader came with,
+              // and a second value next to it invites the two to be read as one.
+              { key: "idle_timeout", value: "60", default: "30", description: "Idle timeout", prefill: "45" },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const PAYLOAD_F = { metadata: FORMS.metadata, versions: [{ version: "current", sheets: FORMS.sheets }] };
+
+  function mountForms(lang: "ja" | "en" = "en"): HTMLElement {
+    openSheetTab();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    render(h(Root, { payload: PAYLOAD_F, reviewEnabled: true, initialLang: lang, server: false }), host);
+    return host;
+  }
+
+  const notes = (host: HTMLElement): string[] =>
+    [...host.querySelectorAll(".rs-prefill")].map((e) => (e.textContent ?? "").trim());
+
+  it("says what the form offers where nothing else answers", () => {
+    expect(notes(mountForms()).join(" ")).toContain("3");
+  });
+
+  it("names it as the form's, never as the default", () => {
+    const host = mountForms();
+    // The word matters more than the number: a bare 3 in the default column is
+    // exactly the claim this field exists to avoid making.
+    expect(notes(host).join(" ").toLowerCase()).toContain("form");
+  });
+
+  it("stays out of the value, so copy and apply never see it", () => {
+    // The same guarantee the option label carries: `value` is what a review's
+    // current value, the copy button and `apply`'s write all use.
+    const host = mountForms();
+    const codes = [...host.querySelectorAll("code")].map((e) => e.textContent ?? "");
+    expect(codes.some((c) => c.includes("3") && c.includes("form"))).toBe(false);
+    expect(codes).toContain("-");
+  });
+
+  it("says nothing beside a default the row already has", () => {
+    expect(notes(mountForms()).join(" ")).not.toContain("45");
+  });
+});

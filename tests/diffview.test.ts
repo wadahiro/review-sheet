@@ -54,6 +54,17 @@ describe("buildDiffModel — overlay model", () => {
     expect(m.reviews.find((r) => r.target.field === "description")!.changes![0]).toMatchObject({ current: "old", suggested: "new" });
   });
 
+  it("carries a changed form value the same way, on the column that holds it", () => {
+    // The default column is where the form's value is annotated, so the OLD one
+    // belongs in the cell and the new one in the review — the rule every other
+    // changed field here follows. Without this the comparison counted the row
+    // as changed (diffParam sees it) and showed the reader nothing that moved.
+    const m = buildDiffModel(sheet([{ key: "a", value: "1", prefill: "3" }]), sheet([{ key: "a", value: "1", prefill: "5" }]), false);
+    const a = m.sheets[0].categories[0].params![0] as { prefill?: string };
+    expect(a.prefill).toBe("3");
+    expect(m.reviews.find((r) => r.target.field === "prefill")!.changes![0]).toMatchObject({ current: "3", suggested: "5" });
+  });
+
   // The overlay must agree with diffSheets on a row whose shape changed — see
   // alignValues in diff.ts, which both sides now share.
   it("expands a Pattern A value across the other side's instances", () => {

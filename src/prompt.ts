@@ -74,6 +74,9 @@ export type ParamData = {
   absent_where_unlisted?: true;
   // Where this row's `default` was read — see `ParameterBase.default_from`.
   default_from?: string;
+  // What the product's screen shows in an empty form — see
+  // ParameterBase.prefill. Never the default.
+  prefill?: string;
   // How strongly this row's `default` is known — see `ParameterBase.default_method`.
   default_method?: ReadingMethod;
   // The grouping a file heading displaced, for the viewer to sub-head with —

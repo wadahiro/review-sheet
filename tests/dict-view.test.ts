@@ -279,6 +279,16 @@ describe("diffParam: the product's spec", () => {
     expect(diffParam({ ...base, options: [{ value: "a" }] }, { ...base, options: [{ value: "a" }, { value: "b" }] }).changed).toEqual(["spec"]);
   });
 
+  it("sees the value the product's form offers change between releases", () => {
+    // A release that changes what its console offers has changed what every
+    // operator of it will type, which is exactly what a version comparison is
+    // read for. Uncompared, it was the one product fact that could move in
+    // silence.
+    expect(diffParam({ ...base, prefill: "3" }, { ...base, prefill: "5" }).changed).toEqual(["spec"]);
+    expect(diffParam({ ...base }, { ...base, prefill: "5" }).changed).toEqual(["spec"]);
+    expect(diffParam({ ...base, prefill: "3" }, { ...base, prefill: "3" }).changed).toEqual([]);
+  });
+
   it("is not moved by a translation the newer side adds", () => {
     const en = { ...base, options: [{ value: "a", label: { en: "A" } }] };
     const both = { ...base, options: [{ value: "a", label: { en: "A", ja: "え" } }] };
