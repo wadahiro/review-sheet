@@ -1123,7 +1123,11 @@ code {
    its own. Quieter than the option label beside it and in the same muted ink as
    the "-" it annotates: it is the weakest thing the column can say, and must
    not read as a value somebody measured. */
-.rs-prefill { font-size: 0.82em; color: var(--rs-text-muted); white-space: nowrap; font-style: italic; }
+/* WRAPS, like the option label it sits beside. white-space: nowrap read well
+   on a three-character value and pushed a 40-character list choice 60px past
+   the cell's edge, which on a frozen column is a value sitting on top of the
+   next one. (No backticks in this file: it is one template literal.) */
+.rs-prefill { font-size: 0.82em; color: var(--rs-text-muted); font-style: italic; overflow-wrap: anywhere; }
 .rs-option-label::before { content: "("; }
 .rs-option-label::after { content: ")"; }
 

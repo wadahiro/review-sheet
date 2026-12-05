@@ -122,11 +122,20 @@ export function buildDiffModel(
         // other changed field. Only where the row has a column for it: `options`
         // is a structured list on a row that has no text column for it, and a
         // stray `extra` entry there would be a value nothing displays.
-        // …and `prefill` is a first-class field, not an `extra` column, so the
-        // old value goes on the row itself — the default column's annotation is
-        // the place it renders, and that is the place the reader looks.
+        // …and `prefill` carries BOTH SIDES, unlike every other field here.
+        //
+        // The rule elsewhere is "the cell shows the old value, the review
+        // supplies the new", and it works because the cell IS the field: the
+        // viewer draws the suggestion on the cell whose own field the review
+        // targets. This one renders as an annotation inside the DEFAULT cell,
+        // so a review targeting `prefill` reaches no cell at all — measured on
+        // a real two-release comparison, which counted the change and showed
+        // the reader an unchanged dash. An em dash stands for the side that
+        // offers nothing, because "the form started offering this" and "the
+        // form offers this" are different statements and a bare value is the
+        // second.
         if (f.field === "prefill") {
-          param.prefill = was === "" ? undefined : was;
+          param.prefill = `${was === "" ? "—" : was} → ${now === "" ? "—" : now}`;
         } else if (to.extra?.[f.field] !== undefined || from.extra?.[f.field] !== undefined) {
           param.extra = { ...(param.extra ?? {}), [f.field]: was };
         }

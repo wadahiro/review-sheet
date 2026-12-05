@@ -61,8 +61,24 @@ describe("buildDiffModel — overlay model", () => {
     // as changed (diffParam sees it) and showed the reader nothing that moved.
     const m = buildDiffModel(sheet([{ key: "a", value: "1", prefill: "3" }]), sheet([{ key: "a", value: "1", prefill: "5" }]), false);
     const a = m.sheets[0].categories[0].params![0] as { prefill?: string };
-    expect(a.prefill).toBe("3");
+    // BOTH sides in the cell, unlike every other field here, because this one
+    // renders as an annotation rather than as a value: the suggestion machinery
+    // that draws old -> new belongs to the cell's own field, and this cell's
+    // field is the default. Carrying only the old value left the comparison
+    // counting a change with nothing on screen for the reader to see.
+    expect(a.prefill).toBe("3 → 5");
     expect(m.reviews.find((r) => r.target.field === "prefill")!.changes![0]).toMatchObject({ current: "3", suggested: "5" });
+  });
+
+  it("marks a form value that appeared or went, rather than showing it as plain", () => {
+    // A release that starts offering something, and one that stops. Shown as a
+    // move in both directions: a bare value would read as what this release
+    // offers and say nothing about the other side, which is the whole question
+    // a comparison is open for.
+    const added = buildDiffModel(sheet([{ key: "a", value: "1" }]), sheet([{ key: "a", value: "1", prefill: "5" }]), false);
+    expect((added.sheets[0].categories[0].params![0] as { prefill?: string }).prefill).toBe("— → 5");
+    const gone = buildDiffModel(sheet([{ key: "a", value: "1", prefill: "3" }]), sheet([{ key: "a", value: "1" }]), false);
+    expect((gone.sheets[0].categories[0].params![0] as { prefill?: string }).prefill).toBe("3 → —");
   });
 
   // The overlay must agree with diffSheets on a row whose shape changed — see
