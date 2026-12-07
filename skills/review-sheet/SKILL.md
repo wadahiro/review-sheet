@@ -1884,16 +1884,15 @@ Two populations are kept out of that count, both measured rather than assumed:
   tab" — is a console moving its whole vocabulary to sentence case, 44 of the
   61 that survive the first rule. Reported as `doc`: quiet, never silent.
 
-What is left is 17 renames across that corpus, and the count is worth
+What is left is 16 renames across that corpus, and the count is worth
 re-measuring rather than quoting, because WHAT IT FIRST FINDS IS LARGELY THE
 EXTRACTION rather than the release. That corpus reported 19 before any of them
-were read: three were a dictionary publishing a message key where a name
-belongs, fixing which exposed a real rename that had been hidden behind one of
-them. Of the 17 that remain, at least one is still worth doubting before it is
-reported as a rename — a realm's own `id` is named "Provider ID" there, which
-is the name of a table a realm's id is not in. A label comparison audits the
-extraction first; what survives it is a product rename an operator would fail
-to find. Whitespace is IGNORED rather than collapsed, because the
+were read, and FOUR were defects in the dictionaries themselves: three
+published a message key where a name belongs, and one named a realm's own `id`
+"Provider ID" after a form inside the realm's own tree that edits something
+else. Fixing the three exposed a real rename that had been hidden behind one of
+them. A label comparison audits the extraction first; what survives it is a
+product rename an operator would fail to find. Whitespace is IGNORED rather than collapsed, because the
 claim is "the same words" and a word boundary the product moved is still the
 same word.
 

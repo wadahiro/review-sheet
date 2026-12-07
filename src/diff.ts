@@ -47,7 +47,7 @@ export const DOC_FIELDS = ["description", "remarks", "label"] as const;
 // otherwise a product fact (see specOf), but a console that moves its whole
 // vocabulary from Title Case to sentence case has not renamed one setting:
 // measured across every two-version pair this repository's reference project
-// holds, 44 of the 61 label differences that survive the one-sided rule are
+// holds, 44 of the 60 label differences that survive the one-sided rule are
 // case or spacing alone — "Bind Type" to "Bind type", "Cache Policy" to "Cache
 // policy", "KeyTab" to "Key tab", "User name" to "Username" — and the
 // direction is not even consistent between dictionaries of the same release
@@ -421,8 +421,8 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
     // translation coverage, not by the product" (see ParamChangeKind), and the
     // one-sided rule below removes exactly that population from this field:
     // measured across every two-version pair this repository's reference
-    // project holds, 186 shared keys differ in label and 125 of them differ by
-    // one side having none at all. Folding the remaining 61 into `doc` would
+    // project holds, 186 shared keys differ in label and 126 of them differ by
+    // one side having none at all. Folding the remaining 60 into `doc` would
     // hide them behind "description/remarks only", which on one of those pairs
     // covers 87 of 89 changed rows.
     //

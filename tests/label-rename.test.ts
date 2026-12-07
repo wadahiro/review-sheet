@@ -38,7 +38,7 @@ describe("a renamed setting", () => {
   // message bundles, so a release read without them carries none at all — and a
   // present-against-absent pair would report every named setting in the corpus
   // as renamed. Measured on the reference project: of 186 label differences
-  // over shared keys, 125 are one side having none.
+  // over shared keys, 126 are one side having none.
   it("says nothing when only one side has a name at all", () => {
     const gained = diffSheets(sheets([{ key: "k", value: "1" }]), sheets([{ key: "k", value: "1", label: "Priority" }]));
     expect(only(gained).changed).toEqual([]);
@@ -56,7 +56,7 @@ describe("a renamed setting", () => {
 });
 
 // THE SAME WORDS, RESTYLED. A console that moves its whole vocabulary from
-// Title Case to sentence case renames nothing, and 44 of the 61 differences
+// Title Case to sentence case renames nothing, and 44 of the 60 differences
 // that survive the one-sided rule are exactly that. Quiet, never silent.
 describe("a restyled label", () => {
   const restyles: [string, string][] = [
