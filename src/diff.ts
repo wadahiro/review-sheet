@@ -421,8 +421,8 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
     // translation coverage, not by the product" (see ParamChangeKind), and the
     // one-sided rule below removes exactly that population from this field:
     // measured across every two-version pair this repository's reference
-    // project holds, 186 shared keys differ in label and 126 of them differ by
-    // one side having none at all. Folding the remaining 60 into `doc` would
+    // project holds, 185 shared keys differ in label and 126 of them differ by
+    // one side having none at all. Folding the remaining 59 into `doc` would
     // hide them behind "description/remarks only", which on one of those pairs
     // covers 87 of 89 changed rows.
     //
@@ -430,7 +430,7 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
     // comes from the admin console's message bundles, so a release read without
     // them, or whose console stopped naming the field, carries none — and
     // `keycloak-authentication-execution > priority` losing its label is the
-    // console changing, not the product renaming a setting. Reported, those 125
+    // console changing, not the product renaming a setting. Reported, those 126
     // would land in the same count as a moved type.
     //
     // THE COST, stated rather than hidden, and it is the same one: a product

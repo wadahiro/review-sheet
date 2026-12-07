@@ -37,7 +37,7 @@ describe("a renamed setting", () => {
   // THE INSTRUMENT, not the product. A label comes from the admin console's
   // message bundles, so a release read without them carries none at all — and a
   // present-against-absent pair would report every named setting in the corpus
-  // as renamed. Measured on the reference project: of 186 label differences
+  // as renamed. Measured on the reference project: of 185 label differences
   // over shared keys, 126 are one side having none.
   it("says nothing when only one side has a name at all", () => {
     const gained = diffSheets(sheets([{ key: "k", value: "1" }]), sheets([{ key: "k", value: "1", label: "Priority" }]));
