@@ -1877,15 +1877,18 @@ Two populations are kept out of that count, both measured rather than assumed:
 
 - **one side having no label at all** is the instrument, not the product. A
   label comes from the admin console's message bundles, so a release read
-  without them carries none. Of 183 label differences over shared keys in one
+  without them carries none. Of 186 label differences over shared keys in one
   real corpus, 125 are this — reported, they would land in the same count as a
   moved default. Same rule, and same stated cost, as `applies_when`.
 - **the same words restyled** — "Bind Type" → "Bind type", "KeyTab" → "Key
-  tab" — is a console moving its whole vocabulary to sentence case, 40 of the
-  58 that survive the first rule. Reported as `doc`: quiet, never silent.
+  tab" — is a console moving its whole vocabulary to sentence case, 44 of the
+  61 that survive the first rule. Reported as `doc`: quiet, never silent.
 
-What is left is 18 renames across that corpus, every one a name an operator
-would fail to find. Whitespace is IGNORED rather than collapsed, because the
+What is left is 17 renames across that corpus, every one a name an operator
+would fail to find. The count is worth re-measuring rather than quoting: the
+first reading of it was 18, and three of those were a DICTIONARY publishing a
+message key where a name belongs, not a product renaming anything — a label
+comparison audits the extraction before it audits the release. Whitespace is IGNORED rather than collapsed, because the
 claim is "the same words" and a word boundary the product moved is still the
 same word.
 
