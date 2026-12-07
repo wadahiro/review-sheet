@@ -5786,10 +5786,16 @@ describe("viewer: what the product's form offers", () => {
               // Nobody measured what applies when the key is absent, and the
               // product's form offers 3. This is the row the field exists for.
               { key: "session_cap", value: "9", description: "Sessions per user", prefill: "3" },
-              // A row that HAS a default. The form's value is not shown beside
-              // it: the cell already answers the question a reader came with,
-              // and a second value next to it invites the two to be read as one.
-              { key: "idle_timeout", value: "60", default: "30", description: "Idle timeout", prefill: "45" },
+              // A row whose default and form AGREE. Nothing is shown beside
+              // it: the cell already says the number, and repeating it under a
+              // second name would put two values on every row of the column.
+              { key: "idle_timeout", value: "60", default: "30", description: "Idle timeout", prefill: "30" },
+              // A row where they DISAGREE, which is the row this is for. A
+              // parameter sheet is written from the product's screens, so the
+              // form's value is the sheet's own reference, while the default is
+              // what a file deployed without the key gets — two answers, and
+              // showing one hid whichever the reader needed.
+              { key: "search_scope", value: "2", default: "2", description: "Search scope", prefill: "1" },
             ],
           },
         ],
@@ -5829,7 +5835,15 @@ describe("viewer: what the product's form offers", () => {
     expect(codes).toContain("-");
   });
 
-  it("says nothing beside a default the row already has", () => {
-    expect(notes(mountForms()).join(" ")).not.toContain("45");
+  it("says nothing beside a default it agrees with", () => {
+    // 30 appears in the default cell; what must not appear is a SECOND 30
+    // labelled as the form's.
+    expect(notes(mountForms()).join(" ")).not.toContain("30");
+  });
+
+  it("says it beside a default it DISAGREES with, which is the row it is for", () => {
+    const shown = notes(mountForms()).join(" ");
+    expect(shown).toContain("1");
+    expect(shown.toLowerCase()).toContain("form");
   });
 });

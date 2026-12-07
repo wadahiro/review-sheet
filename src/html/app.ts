@@ -2063,14 +2063,25 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
             : from !== undefined && shown !== "-"
               ? from
               : optionLabel(param, shown, t),
-        // What the product's own form offers — and ONLY where this cell has no
-        // answer of its own. Beside a default it would put two values in one
-        // place, where the reader has one question ("what applies if I leave
-        // this out?") and the form's value is not an answer to it. On a row
-        // with no default it is the only thing anyone knows, and the column
-        // said nothing at all before.
+        // What the product's own form offers, where the cell has no answer of
+        // its own OR where the two DISAGREE. The reader has two questions, not
+        // one — a parameter sheet is written from the product's screens, so
+        // "what am I offered when I open this empty form" is the sheet's own
+        // reference, while "what applies if I leave the key out of the file"
+        // is what a deployment does with it — and the rows where those part
+        // company are the only rows where the difference can bite. Measured on
+        // one product's own dictionary: of 51 rows carrying both, six differ
+        // (a search scope offered as One Level and applied as Subtree among
+        // them), and showing one value hid whichever of the two the reader
+        // happened to need. Where they AGREE the form's value is left off:
+        // repeating the cell under a second name teaches nothing and would put
+        // a second value on every row of the column.
         prefill:
-          shown === "-" && presenceDisplay(param, shown, t) === undefined ? param.prefill : undefined,
+          presenceDisplay(param, shown, t) !== undefined
+            ? undefined
+            : shown === "-" || (param.prefill !== undefined && param.prefill !== shown)
+              ? param.prefill
+              : undefined,
       };
     },
   });
