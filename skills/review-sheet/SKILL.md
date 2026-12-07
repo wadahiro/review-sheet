@@ -1884,11 +1884,14 @@ Two populations are kept out of that count, both measured rather than assumed:
   tab" — is a console moving its whole vocabulary to sentence case, 44 of the
   61 that survive the first rule. Reported as `doc`: quiet, never silent.
 
-What is left is 17 renames across that corpus, every one a name an operator
-would fail to find. The count is worth re-measuring rather than quoting: the
-first reading of it was 18, and three of those were a DICTIONARY publishing a
-message key where a name belongs, not a product renaming anything — a label
-comparison audits the extraction before it audits the release. Whitespace is IGNORED rather than collapsed, because the
+What is left is 17 renames across that corpus. The count is worth re-measuring
+rather than quoting, because MOST OF WHAT IT FIRST FINDS IS THE EXTRACTION, not
+the release: of the 19 that corpus reported before this was looked into, three
+were a dictionary publishing a message key where a name belongs, and one more
+is a console control joined to the wrong field (a realm's own `id` carrying the
+heading and the name of the key-providers table). A label comparison audits the
+extraction first, and only what survives that is a product rename an operator
+would fail to find. Whitespace is IGNORED rather than collapsed, because the
 claim is "the same words" and a word boundary the product moved is still the
 same word.
 
