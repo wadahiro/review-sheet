@@ -112,7 +112,15 @@ export function buildDiffModel(
       // list. Gated on what diffParam found, so the two can never disagree
       // about whether something changed.
       for (const f of classified.fields) {
-        if (f.field !== "type" && f.field !== "scope" && f.field !== "options" && f.field !== "prefill" && f.field !== "applies_when") continue;
+        if (
+          f.field !== "type" &&
+          f.field !== "scope" &&
+          f.field !== "options" &&
+          f.field !== "prefill" &&
+          f.field !== "applies_when" &&
+          f.field !== "label"
+        )
+          continue;
         const text = (p: ParamData): string | undefined =>
           f.field === "options"
             ? optionsText(p.options, "en")
@@ -120,7 +128,9 @@ export function buildDiffModel(
               ? p.prefill
               : f.field === "applies_when"
                 ? (pickLang(p.applies_when, "en") ?? undefined)
-                : p.extra?.[f.field];
+                : f.field === "label"
+                  ? (pickLang(p.label, "en") ?? undefined)
+                  : p.extra?.[f.field];
         const was = text(from) ?? "";
         const now = text(to) ?? "";
         if (was === now) continue;
@@ -151,6 +161,16 @@ export function buildDiffModel(
           // em dash, never a blank, since "it gained a condition" and "it has
           // one" are different statements.
           param.applies_when = `${was === "" ? "—" : was} → ${now === "" ? "—" : now}`;
+        } else if (f.field === "label") {
+          // BOTH SIDES AGAIN, and for a third variant of the same reason: the
+          // label is not a cell at all, it is the HEADING this row is drawn
+          // under, with the key as a subline beneath it. Showing only the old
+          // name would present the row under a name the new release does not
+          // use, with nothing saying so — and a review targeting `label`
+          // reaches no cell to carry the new one. No em dash is needed here:
+          // diffParam reports this field only where both sides have a name, so
+          // neither half is ever empty.
+          param.label = `${was} → ${now}`;
         } else if (to.extra?.[f.field] !== undefined || from.extra?.[f.field] !== undefined) {
           param.extra = { ...(param.extra ?? {}), [f.field]: was };
         }

@@ -1845,13 +1845,17 @@ exist to express is a diff.
 
 #### Value, default, prose: three kinds of "changed"
 
-A row can differ in three ways, and `diff` names which:
+A row can differ in several ways, and `diff` names which — and, for the two
+kinds that cover more than one field, WHICH FIELDS moved rather than a fixed
+list:
 
 ```
-~ sheet > cat > config.authType[0] (description/remarks only)
+~ sheet > cat > config.authType[0] (description only)
+~ sheet > cat > config.bindCredential[0] (description/label only)
 ~ sheet > cat > config.useTruststoreSpi[0]
+~ sheet > cat > adminTheme[0] (spec: label changed)
 
-diff: 6 changed (4 description/remarks only), 26 added, 26 removed, 984 unchanged
+diff: 6 changed (4 wording only), 26 added, 26 removed, 984 unchanged
 ```
 
 `--format json` carries the same thing per row as `changed: ["value"]`,
@@ -1864,6 +1868,26 @@ and most of it is not the product changing — of 115 differing realm entries, 3
 are a Japanese translation the newer dictionary has and the older lacks, and 20
 are a description the newer one LOST. Counted together, an upgrade review reads
 "115 changed" when nothing it configured has moved.
+
+**What the product CALLS a setting is a product fact, with one exception.** The
+label is the heading a row is drawn under and the name an operator looks for in
+the product's own screens, so `adminTheme` going from "Admin console theme" to
+"Admin theme" is a finding — someone sent to the first name will not find it.
+Two populations are kept out of that count, both measured rather than assumed:
+
+- **one side having no label at all** is the instrument, not the product. A
+  label comes from the admin console's message bundles, so a release read
+  without them carries none. Of 183 label differences over shared keys in one
+  real corpus, 125 are this — reported, they would land in the same count as a
+  moved default. Same rule, and same stated cost, as `applies_when`.
+- **the same words restyled** — "Bind Type" → "Bind type", "KeyTab" → "Key
+  tab" — is a console moving its whole vocabulary to sentence case, 40 of the
+  58 that survive the first rule. Reported as `doc`: quiet, never silent.
+
+What is left is 18 renames across that corpus, every one a name an operator
+would fail to find. Whitespace is IGNORED rather than collapsed, because the
+claim is "the same words" and a word boundary the product moved is still the
+same word.
 
 `default` is kept with the findings, not with the prose: the product's own
 documented default moving is a statement about the deployment even when every

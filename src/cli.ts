@@ -28,7 +28,7 @@ import { evidencePreviews, withoutEvidence } from "./evidence.js";
 import { inZone, knownZone } from "./instant.js";
 import { computeApply } from "./apply.js";
 import { verifySources } from "./verify.js";
-import { diffSheets, SPEC_FIELDS, type CategoryDiff, type DiffResult } from "./diff.js";
+import { diffSheets, DOC_FIELDS, labelRestyledOnly, SPEC_FIELDS, type CategoryDiff, type DiffResult } from "./diff.js";
 import { buildInputWithReport, type Format, type ExtractOptions } from "./extract.js";
 import { getParser, listParsers } from "./parser.js";
 import { enrich, ScaffoldableBuildError, renderScaffold } from "./enrich.js";
@@ -2648,7 +2648,11 @@ program
           const kinds = p.changed.includes("effective")
             ? " (effective: the product default moved under an unset value)"
             : docOnlyRow
-              ? " (description/remarks only)"
+              // NAMING THE FIELDS, as the spec line below does and for the
+              // same reason: this said "description/remarks" whatever had
+              // moved, and a row whose only difference is a label the console
+              // restyled would have been reported as changed prose.
+              ? ` (${[...new Set(p.fields.filter((f) => (DOC_FIELDS as readonly string[]).includes(f.field)).map((f) => f.field))].join("/")} only)`
               : methodOnlyRow
                 ? " (basis: the same default, known differently)"
                 : p.changed.includes("spec")
@@ -2658,7 +2662,12 @@ program
                   // a sibling was reported as a changed type. A fixed list is a
                   // judgment inside a report, and a report has no way to be
                   // wrong about one.
-                  ? ` (spec: ${[...new Set(p.fields.filter((f) => (SPEC_FIELDS as readonly string[]).includes(f.field)).map((f) => f.field))].join("/")} changed)`
+                  // A RESTYLED LABEL IS NOT PART OF THIS FINDING even on a row
+                  // that has one: diffParam classified it as `doc`, so naming
+                  // it here would attribute a console's change of case to the
+                  // product's spec — which is the attribution this whole split
+                  // exists to get right.
+                  ? ` (spec: ${[...new Set(p.fields.filter((f) => (SPEC_FIELDS as readonly string[]).includes(f.field) && !labelRestyledOnly(f)).map((f) => f.field))].join("/")} changed)`
                   : "";
           console.log(`${mark[p.status]} ${sheetName} > ${cat.path} > ${p.key}${cells ? `: ${cells}` : ""}${kinds}`);
         }
@@ -2691,7 +2700,7 @@ program
       // "115 changed" reads as a system that moved when nothing did. Named, the
       // reader subtracts it and signs off on what is left.
       const notDeployment = [
-        docOnly > 0 ? `${docOnly} description/remarks only` : "",
+        docOnly > 0 ? `${docOnly} wording only` : "",
         methodOnly > 0 ? `${methodOnly} a default known differently` : "",
       ].filter((x) => x !== "");
       const changedPart =

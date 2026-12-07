@@ -36,10 +36,56 @@ export function optionsText(options: { value: string; label?: unknown }[] | unde
 // because the CLI names these fields in its own output, and a second copy of
 // the list there was a label that said "type/scope/options changed" whatever
 // had actually moved.
-export const SPEC_FIELDS = ["type", "scope", "options", "prefill", "applies_when"] as const;
+export const SPEC_FIELDS = ["type", "scope", "options", "prefill", "applies_when", "label"] as const;
+
+// WHAT THE `doc` KIND IS MADE OF, exported for the same reason SPEC_FIELDS is:
+// the CLI named "description/remarks" whatever had moved, which stopped being
+// true when a label could land here.
+export const DOC_FIELDS = ["description", "remarks", "label"] as const;
+
+// A LABEL THE PRODUCT RESTYLED RATHER THAN RENAMED — THE SAME WORDS. `label` is
+// otherwise a product fact (see specOf), but a console that moves its whole
+// vocabulary from Title Case to sentence case has not renamed one setting:
+// measured across every two-version pair this repository's reference project
+// holds, 40 of the 58 label differences that survive the one-sided rule are
+// case or spacing alone — "Bind Type" to "Bind type", "Cache Policy" to "Cache
+// policy", "KeyTab" to "Key tab", "User name" to "Username" — and the
+// direction is not even consistent between dictionaries of the same release
+// pair ("Client secret" becomes "Client Secret" in one while another goes the
+// other way), which is what churn looks like rather than a decision.
+//
+// Reported as `doc` instead of `spec`: visible, quiet, never silent. An
+// operator sent to find "Bind Type" finds "Bind type"; one sent to find "Admin
+// console theme" does not find "Admin theme", and that one stays loud.
+// Precedent for one field answering to two kinds: `default` is `effective` or
+// `default` depending on whether anybody set the row.
+//
+// WHITESPACE IS IGNORED, NOT COLLAPSED, and the difference was measured rather
+// than assumed: collapsing runs leaves "KeyTab" -> "Key tab" and "User name" ->
+// "Username" counted as renames. The claim being made is "the same words", and
+// a word boundary the product moved is still the same word. What survives is 18
+// differences over the whole corpus, every one of them a name an operator would
+// fail to find — "Always display in console" -> "Always display in UI", "Realm
+// ID" -> "Realm name", "Require resident key" -> "Require discoverable
+// credential".
+export const labelRestyledOnly = (f: FieldDiff): boolean => {
+  if (f.field !== "label" || f.from === undefined || f.to === undefined) return false;
+  const norm = (x: string): string => x.toLowerCase().replace(/\s+/g, "");
+  return norm(f.from) === norm(f.to);
+};
 
 export type FieldDiff = {
-  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "prefill" | "applies_when" | "default_method";
+  field:
+    | "description"
+    | "default"
+    | "remarks"
+    | "type"
+    | "scope"
+    | "options"
+    | "prefill"
+    | "applies_when"
+    | "label"
+    | "default_method";
   from?: string;
   to?: string;
 };
@@ -66,9 +112,11 @@ export type FieldDiff = {
 //   default    the product's default differs on a row the project DOES set.
 //              Worth recording (an explicit value may now agree, or newly
 //              disagree, with the product) but the deployment behaves the same.
-//   doc        description/remarks differ. Between two dictionary versions this
-//              is dominated by extraction and translation coverage, not by the
-//              product, so it earns a quiet indicator rather than a tint.
+//   doc        description/remarks differ, or the product restyled a label
+//              without renaming it (labelRestyledOnly). Between two dictionary
+//              versions this is dominated by extraction and translation
+//              coverage, not by the product, so it earns a quiet indicator
+//              rather than a tint.
 //
 // The effective/default split is not cosmetic. A materialized row carries NO
 // value (measured: all 668 `origin: default` rows in one project have
@@ -82,8 +130,9 @@ export type FieldDiff = {
 // default — so those rows are MORE exposed to a default moving, not less.
 //
 // `spec` is the product's own description of the setting — its type, where it
-// applies, the values it accepts and what each is called — which is neither prose
-// (`doc`: a reworded sentence changes nothing about the setting) nor a default.
+// applies, the values it accepts, what each of those is called and what the
+// SETTING itself is called — which is neither prose (`doc`: a reworded sentence
+// changes nothing about the setting) nor a default.
 // A value the product stopped accepting, or a type it changed, is the kind of
 // thing a version upgrade breaks a configuration on, and until this existed the
 // comparison compared neither and reported the row unchanged.
@@ -320,7 +369,10 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
 
   // The product's facts about the setting. Compared on `en`, like the prose
   // above, so a translation a newer dictionary adds is not a changed option.
-  const specOf = (p: ParamData | undefined, field: "type" | "scope" | "options" | "prefill" | "applies_when"): string | undefined => {
+  const specOf = (
+    p: ParamData | undefined,
+    field: "type" | "scope" | "options" | "prefill" | "applies_when" | "label"
+  ): string | undefined => {
     if (field === "options") {
       return p?.options === undefined ? undefined : p.options.map((o) => `${o.value}=${pickLang(o.label, "en") ?? ""}`).join("\n");
     }
@@ -358,6 +410,36 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
       const t = pickLang(to?.applies_when, "en");
       return f === undefined || t === undefined ? undefined : pickLang(p?.applies_when, "en");
     }
+    // WHAT THE PRODUCT CALLS THE SETTING, which is the name a reviewer looks
+    // for in the product's own screens and the heading this row is drawn under
+    // — the key sits beneath it as a subline. So a rename is a fact about the
+    // product, not prose about it: "Always display in console" became "Always
+    // display in UI" between two Keycloak releases, and an operator sent to
+    // find the first one will not find it.
+    //
+    // NOT `doc`. That kind exists for churn "dominated by extraction and
+    // translation coverage, not by the product" (see ParamChangeKind), and the
+    // one-sided rule below removes exactly that population from this field:
+    // measured across every two-version pair this repository's reference
+    // project holds, 183 shared keys differ in label and 125 of them differ by
+    // one side having none at all. Folding the remaining 58 into `doc` would
+    // hide them behind "description/remarks only", which on one of those pairs
+    // covers 87 of 89 changed rows.
+    //
+    // ONE-SIDED IS THE INSTRUMENT, exactly as for `applies_when` above: a label
+    // comes from the admin console's message bundles, so a release read without
+    // them, or whose console stopped naming the field, carries none — and
+    // `keycloak-authentication-execution > priority` losing its label is the
+    // console changing, not the product renaming a setting. Reported, those 125
+    // would land in the same count as a moved type.
+    //
+    // THE COST, stated rather than hidden, and it is the same one: a product
+    // that genuinely stops naming a setting is invisible here.
+    if (field === "label") {
+      const f = pickLang(from?.label, "en");
+      const t = pickLang(to?.label, "en");
+      return f === undefined || t === undefined ? undefined : pickLang(p?.label, "en");
+    }
     return p?.extra?.[field];
   };
   for (const field of SPEC_FIELDS) {
@@ -372,9 +454,11 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
   const changed: ParamChangeKind[] = [];
   if (cells.some((c) => c.status !== "unchanged")) changed.push("value");
   if (fields.some((f) => f.field === "default")) changed.push(unset(from) && unset(to) ? "effective" : "default");
-  if (fields.some((f) => (SPEC_FIELDS as readonly string[]).includes(f.field))) changed.push("spec");
+  if (fields.some((f) => (SPEC_FIELDS as readonly string[]).includes(f.field) && !labelRestyledOnly(f))) changed.push("spec");
   if (fields.some((f) => f.field === "default_method")) changed.push("method");
-  if (fields.some((f) => f.field === "description" || f.field === "remarks")) changed.push("doc");
+  if (fields.some((f) => (DOC_FIELDS as readonly string[]).includes(f.field) && (f.field !== "label" || labelRestyledOnly(f)))) {
+    changed.push("doc");
+  }
 
   let status: DiffStatus;
   if (!from) status = "added";
