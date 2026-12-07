@@ -3677,6 +3677,67 @@ refuses two, naming both fields — and refuses a `default_by` naming a key the
 dictionary does not have, which the schema cannot see because it is a reference
 into the same document.
 
+#### `applies_when` — the sibling a setting is offered under
+
+A third thing a product does to a setting, and **not** a fourth answer to the
+question above: the product offers the setting only while another of its own
+settings holds a particular value. A mail server's user while authentication is
+on; a token-reuse limit while revocation is.
+
+```yaml
+user:
+  description: { en: The account the server authenticates as }
+  default: ""
+  applies_when: { key: auth, equals: ["true"] }        # one term
+token_url:
+  applies_when:
+    any_of:                                            # a disjunction
+      - { key: auth_kind, equals: ["token"] }
+      - { key: auth, not_equals: ["false"] }
+```
+
+**It sits BESIDE the row's value and default, never in place of either** —
+which is the whole difference from `default_by`. Such a row has a value, a
+default and a description, each correct in itself, and the condition is the one
+thing a reviewer cannot read off any of them: a value that is set, correct, and
+in force only under a condition stated nowhere is what this exists to stop.
+Read in full on one release of one product: the help text states the condition
+OUTRIGHT on 3 of the 11 settings that carry one (*"When strategy is randomize,
+…"*), and the other **8 say nothing about it in any form** —
+`smtpServer.user`'s entire description is *"Username"*.
+
+There is deliberately **no conjunction**. A condition read in part is a FALSE
+statement about the product rather than an incomplete one, so a condition that
+cannot be stated whole is not stated at all — whoever extracts one reports what
+it left out instead.
+
+The sentence is composed once, in the dictionary provider, and the **wording is
+chosen by the reading** (`sources: { applies_when: … }`):
+
+| the reading's `method` | what the row says |
+|---|---|
+| `console` | *the product shows this only when `auth` is true* |
+| anything else | *applies only when `auth` is true* |
+
+Because those are different claims: a condition read off the product's own
+screen witnesses where the control APPEARS, which is not a measurement that the
+setting has no effect otherwise — `prefill` and `default` have been measured
+disagreeing for exactly that kind of reason.
+
+Two loader gates, each a reference INTO the same document that no schema can
+check: every `key` must be a key of this dictionary, and every `equals` value
+must be one the sibling's own `options` lists where it has them. The second is
+not caution — a condition is written by a generator matching two instruments up,
+so a spelling that drifted between them (a Java constant `NONE` against the
+configured `none`) produces a condition that can never be true, and nothing on
+the sheet would look wrong.
+
+Downstream it is one sentence under the product's own help in the viewer, a
+`<!-- rs:applies=… -->` marker in the markdown set (a fact about the PRODUCT, so
+no edit to a value can contradict it — the rule that decides what may be a
+marker at all), and a `spec` change in `diff`: a setting that BECAME conditional
+is exactly what a version comparison exists to show.
+
 #### Coverage: `full` or `partial`?
 
 `coverage: full` is a claim that `parameters` **enumerates the product's own

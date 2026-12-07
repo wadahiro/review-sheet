@@ -31,8 +31,15 @@ export function optionsText(options: { value: string; label?: unknown }[] | unde
     .join(" | ");
 }
 
+// WHAT THE `spec` KIND IS MADE OF — the product's own description of a
+// setting, as against its value, its default or the prose about it. Exported
+// because the CLI names these fields in its own output, and a second copy of
+// the list there was a label that said "type/scope/options changed" whatever
+// had actually moved.
+export const SPEC_FIELDS = ["type", "scope", "options", "prefill", "applies_when"] as const;
+
 export type FieldDiff = {
-  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "prefill" | "default_method";
+  field: "description" | "default" | "remarks" | "type" | "scope" | "options" | "prefill" | "applies_when" | "default_method";
   from?: string;
   to?: string;
 };
@@ -313,7 +320,7 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
 
   // The product's facts about the setting. Compared on `en`, like the prose
   // above, so a translation a newer dictionary adds is not a changed option.
-  const specOf = (p: ParamData | undefined, field: "type" | "scope" | "options" | "prefill"): string | undefined => {
+  const specOf = (p: ParamData | undefined, field: "type" | "scope" | "options" | "prefill" | "applies_when"): string | undefined => {
     if (field === "options") {
       return p?.options === undefined ? undefined : p.options.map((o) => `${o.value}=${pickLang(o.label, "en") ?? ""}`).join("\n");
     }
@@ -324,9 +331,36 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
     // applies when nobody types anything; the two have been measured to
     // disagree, so a comparison that merged them would report one as the other.
     if (field === "prefill") return p?.prefill;
+    // A CONDITION THAT MOVED — the setting is gated on a different sibling, or
+    // on a different value of it — which is exactly what a version comparison
+    // exists to show: nothing about the value changed, and what the product
+    // does with it did. Compared on `en` like the prose above, since the
+    // sentence is composed per language and a release that merely started
+    // carrying a translation has not changed the condition.
+    //
+    // ONE-SIDED IS UNMEASURED, and the caller sees nothing: a dictionary read
+    // with no instrument for this carries no condition at all (a release with
+    // no console source gets none, exactly as it gets no `exposure`), so a
+    // present-against-absent pair reports every condition in the corpus as one
+    // the product GAINED — the instrument arriving, not the product changing.
+    // That is the same argument `method` is split out from `spec` by, and the
+    // comparison it would wreck is the one most worth running: 19.0.2 against
+    // 26.7.3, where all 23 would land in the same count as a moved default.
+    //
+    // THE COST, stated rather than hidden: a product that genuinely STOPS
+    // gating a setting is invisible here. Telling that from an unread
+    // instrument needs a document-level fact (whether this dictionary was read
+    // for conditions at all) that a row does not carry, and reporting a
+    // thousand false gains to catch it is the undifferentiated count this whole
+    // split exists to prevent.
+    if (field === "applies_when") {
+      const f = pickLang(from?.applies_when, "en");
+      const t = pickLang(to?.applies_when, "en");
+      return f === undefined || t === undefined ? undefined : pickLang(p?.applies_when, "en");
+    }
     return p?.extra?.[field];
   };
-  for (const field of ["type", "scope", "options", "prefill"] as const) {
+  for (const field of SPEC_FIELDS) {
     const f = specOf(from, field);
     const t = specOf(to, field);
     if (f !== t) fields.push({ field, from: f, to: t });
@@ -338,7 +372,7 @@ export function diffParam(from: ParamData | undefined, to: ParamData | undefined
   const changed: ParamChangeKind[] = [];
   if (cells.some((c) => c.status !== "unchanged")) changed.push("value");
   if (fields.some((f) => f.field === "default")) changed.push(unset(from) && unset(to) ? "effective" : "default");
-  if (fields.some((f) => f.field === "type" || f.field === "scope" || f.field === "options" || f.field === "prefill")) changed.push("spec");
+  if (fields.some((f) => (SPEC_FIELDS as readonly string[]).includes(f.field))) changed.push("spec");
   if (fields.some((f) => f.field === "default_method")) changed.push("method");
   if (fields.some((f) => f.field === "description" || f.field === "remarks")) changed.push("doc");
 

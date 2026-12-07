@@ -1431,6 +1431,7 @@ const docBinding = (
   method: "exact",
   docProvenance: dict.provenance,
   defaultReading: readingFor(dict, entry, "default"),
+  appliesWhenReading: readingFor(dict, entry, "applies_when"),
   shippedReading: readingFor(dict, entry, "shipped"),
 });
 

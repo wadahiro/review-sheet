@@ -127,6 +127,31 @@ export type DictionaryParam = {
     values: Record<string, string | number | boolean>;
     absent?: string | number | boolean;
   };
+  // THE SIBLING THIS SETTING DEPENDS ON: the product offers it only while
+  // another of its settings holds a particular value. Keycloak's console puts
+  // an SMTP user on the screen only while `smtpServer.auth` is on, and its
+  // `refreshTokenMaxReuse` only while `revokeRefreshToken` is.
+  //
+  // A row this governs has a value, a default and everything else an ordinary
+  // row has — which is exactly why it is worth saying: a reviewer reads a value
+  // that is set, correct in itself, and in force only under a condition stated
+  // nowhere on the sheet. Read in full on one release of one product, the
+  // product's own help text states the condition OUTRIGHT on 3 of the 11
+  // settings that carry one ("When strategy is randomize, …") and the other 8
+  // say nothing about it in any form — `smtpServer.user`'s whole description
+  // is "Username".
+  //
+  // `equals` / `not_equals` are LISTS because a condition is a set membership
+  // and one member is the ordinary case, and the values are STRINGS because
+  // every value on a sheet is text (the same reason `default` is). `any_of` is
+  // a disjunction and there is deliberately no conjunction: an unread half of
+  // a condition makes the whole a false statement about the product, so a
+  // condition that cannot be stated whole is not stated at all.
+  //
+  // Every `key` must be a key of this same dictionary, and every `equals`
+  // value must be one the sibling's own `options` lists where it has them —
+  // both checked by the loader, which the schema cannot do.
+  applies_when?: AppliesWhen;
   // Which reading answered for THIS entry's fields, overriding the document's.
   // The exception, not the rule: a document names its instruments once and an
   // entry says so only where it differs -- a dictionary whose defaults were
@@ -294,6 +319,7 @@ export const DICTIONARY_PARAM_FIELDS = [
   "shipped",
   "absence",
   "default_by",
+  "applies_when",
   "sources",
   "type",
   "scope",
@@ -397,6 +423,13 @@ export type Reading = {
 // product's own console text while its Japanese was borrowed from a later
 // release, and no single instrument describes both.
 export type FieldSource = string | { en?: string; ja?: string };
+
+// ONE TERM of a condition: a sibling key and what it has to hold. No value
+// test at all means "set to anything the product reads as on", which is the
+// only shape a boolean toggle needs.
+export type AppliesWhenTerm = { key: string; equals?: string[]; not_equals?: string[] };
+export type AppliesWhen = AppliesWhenTerm | { any_of: AppliesWhenTerm[] };
+export const appliesWhenTerms = (c: AppliesWhen): AppliesWhenTerm[] => ("any_of" in c ? c.any_of : [c]);
 
 export type DictionaryDoc = {
   product: string;
@@ -714,6 +747,43 @@ export function parseDictionary(path: string, content: string): DictionaryDoc {
     throw new Error(
       `${path}: ${dangling.length} default_by reference(s) to a key that is not here:\n` +
         dangling.map((c) => `  ${c}`).join("\n")
+    );
+  }
+  // An `applies_when` is the same kind of reference one question over, and it
+  // is checked twice. The KEY, exactly as `default_by` above — a condition on a
+  // setting this dictionary does not have is a condition no consumer can
+  // evaluate or even display sensibly. And the VALUE, where the sibling
+  // enumerates its own: a condition testing for a value the sibling cannot hold
+  // is a condition that can never be true, and it is written by a generator
+  // matching two instruments up, so a spelling that drifted between them (the
+  // Java constant `NONE` against the configured `none`) produces exactly that
+  // and nothing on the sheet would look wrong.
+  const condIssues: string[] = [];
+  for (const [key, e] of Object.entries(doc.parameters)) {
+    if (e.applies_when === undefined) continue;
+    for (const q of appliesWhenTerms(e.applies_when)) {
+      const sib = doc.parameters[q.key];
+      if (sib === undefined && !claimed.has(q.key)) {
+        condIssues.push(`"${key}" applies only when "${q.key}" holds a value, and this dictionary has no "${q.key}"`);
+        continue;
+      }
+      const offered = sib?.options;
+      if (offered === undefined || offered.length === 0) continue;
+      const legal = new Set(offered.map((o) => String(o.value)));
+      for (const v of [...(q.equals ?? []), ...(q.not_equals ?? [])]) {
+        if (!legal.has(v)) {
+          condIssues.push(
+            `"${key}" is conditioned on "${q.key}" holding ${JSON.stringify(v)}, which is not one of the ` +
+              `${legal.size} value(s) "${q.key}" offers (${[...legal].slice(0, 5).join(", ")})`
+          );
+        }
+      }
+    }
+  }
+  if (condIssues.length > 0) {
+    throw new Error(
+      `${path}: ${condIssues.length} applies_when condition(s) this dictionary cannot support:\n` +
+        condIssues.map((c) => `  ${c}`).join("\n")
     );
   }
   return doc;
@@ -1152,6 +1222,55 @@ function mergeOverlays(base: DictionaryDoc, overlays: { path: string; content: s
 // gives the deciding key and the branches, and only this sentence has to be
 // said in the reader's language. `unset` is stated only when the dictionary
 // says what happens then, since a missing `absent` means nobody measured it.
+// WHAT A SETTING DEPENDS ON, as one sentence per language — composed HERE for
+// the same reason `sayDefaultBy` below is: the viewer and the markdown
+// projection must print one string neither of them built.
+//
+// TWO WORDINGS, chosen by the READING and not by preference. A condition read
+// off the product's own console witnesses that the control is on the SCREEN
+// under it, which is not the same claim as the setting having no EFFECT
+// otherwise — measured on this very product, `prefill` and `default` disagree
+// for exactly that kind of reason. So a `console` reading says what it saw and
+// anything else says what it was told.
+const APPLIES_WHEN_WORDS: Record<
+  "ja" | "en",
+  { shown: (c: string) => string; applies: (c: string) => string; is: (k: string, v: string) => string; not: (k: string, v: string) => string; set: (k: string) => string; or: string }
+> = {
+  ja: {
+    shown: (c) => `${c} のときだけ製品の画面に現れる`,
+    applies: (c) => `${c} のときだけ有効`,
+    is: (k, v) => `${k} が ${v}`,
+    not: (k, v) => `${k} が ${v} 以外`,
+    set: (k) => `${k} が有効`,
+    or: "、または ",
+  },
+  en: {
+    shown: (c) => `the product shows this only when ${c}`,
+    applies: (c) => `applies only when ${c}`,
+    is: (k, v) => `${k} is ${v}`,
+    not: (k, v) => `${k} is not ${v}`,
+    set: (k) => `${k} is on`,
+    or: ", or ",
+  },
+};
+
+function sayAppliesWhen(cond: AppliesWhen, seenOnScreen: boolean): LangText {
+  const out: { en?: string; ja?: string } = {};
+  for (const l of ["ja", "en"] as const) {
+    const w = APPLIES_WHEN_WORDS[l];
+    const terms = appliesWhenTerms(cond).map((q) =>
+      q.equals !== undefined
+        ? w.is(q.key, q.equals.join(w.or))
+        : q.not_equals !== undefined
+          ? w.not(q.key, q.not_equals.join(w.or))
+          : w.set(q.key)
+    );
+    const joined = terms.join(w.or);
+    out[l] = seenOnScreen ? w.shown(joined) : w.applies(joined);
+  }
+  return out;
+}
+
 const DEFAULT_BY_WORDS: Record<"ja" | "en", { by: (k: string) => string; unset: string; arrow: string; sep: string }> = {
   ja: { by: (k) => `${k} の値による`, unset: "未設定", arrow: "→", sep: " / " },
   en: { by: (k) => `decided by ${k}`, unset: "unset", arrow: "→", sep: " / " },
@@ -1191,7 +1310,7 @@ const dictionaryProvider: MetadataProvider = {
     // enrich.ts's own standalone pass for the `import -f` path).
     if (!query.binding) return undefined;
 
-    const { entry, docProvenance, defaultReading, shippedReading, lang } = query.binding;
+    const { entry, docProvenance, defaultReading, shippedReading, appliesWhenReading, lang } = query.binding;
     // The value in force when nobody sets the key, and the reading that
     // established it: the product's own default, or — where the dictionary has
     // none and a file the PACKAGE installs sets it — that file's value, which
@@ -1224,6 +1343,15 @@ const dictionaryProvider: MetadataProvider = {
         inForce === undefined && entry.default_by !== undefined
           ? (say(sayDefaultBy(entry.default_by)) as LangText)
           : undefined,
+      // THE SIBLING THIS SETTING DEPENDS ON, as one sentence — see
+      // DictionaryParam.applies_when. Carried for a row that HAS a default and
+      // a value, unlike `default_by` above, because the condition is a fact
+      // about the setting rather than an answer to "what holds if nobody sets
+      // it": the reviewer needs both.
+      applies_when:
+        entry.applies_when === undefined
+          ? undefined
+          : (say(sayAppliesWhen(entry.applies_when, appliesWhenReading?.method === "console")) as LangText),
       type: entry.type,
       scope: entry.scope,
       // Each option's own name is the product's too, and is read off the same

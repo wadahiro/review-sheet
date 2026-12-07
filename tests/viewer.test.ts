@@ -2204,6 +2204,10 @@ describe("option labels", () => {
                 value: "1",
                 default: "2",
                 description: "Search scope",
+                // …and the product offers this field only while another of its
+                // settings is on. Composed by the dictionary provider, carried
+                // as the one string both readings print.
+                applies_when: "the product shows this only when authEnabled is true",
                 // English only, exactly as the product ships it: Keycloak
                 // translates its field labels long before its option lists.
                 options: [
@@ -2238,6 +2242,39 @@ describe("option labels", () => {
   }
 
   const labels = (host: HTMLElement): string[] => [...host.querySelectorAll(".rs-option-label")].map((e) => e.textContent ?? "");
+
+  // THE CONDITION A SETTING IS OFFERED UNDER, which rides under the product's
+  // own help rather than in a column of its own. The rule it has to obey is the
+  // option label's: `value` is what a review records, the copy button yields
+  // and `apply` writes, and the description cell's value is the prose a review
+  // targets — so a sentence this tool composed must sit BESIDE the text and
+  // never inside it.
+  it("shows the condition under the product's help", () => {
+    const host = mountOptioned();
+    const said = [...host.querySelectorAll(".rs-applies-when")].map((e) => e.textContent ?? "");
+    expect(said).toContain("the product shows this only when authEnabled is true");
+  });
+
+  it("never folds the condition into the description a review targets", () => {
+    const host = mountOptioned();
+    const cell = [...host.querySelectorAll(".rs-col-description")].find((e) => (e.textContent ?? "").includes("Search scope"))!;
+    // It IS in the cell — that is where it is shown — and the review's own
+    // text is the description alone.
+    expect(cell.textContent).toContain("only when authEnabled");
+    const target = cell.querySelector(".rs-prose, .rs-cell-value, code, span");
+    // Asserted on a node that EXISTS: a selector matching nothing passes a
+    // not.toContain without looking at anything — the "an artifact stood in
+    // for a behavior" failure this project keeps a rule about.
+    expect(target).not.toBeNull();
+    expect(target!.textContent ?? "").toContain("Search scope");
+    expect(target!.textContent ?? "").not.toContain("only when authEnabled");
+  });
+
+  it("says nothing on a row nothing governs", () => {
+    const host = mountOptioned();
+    const cell = [...host.querySelectorAll(".rs-col-description")].find((e) => (e.textContent ?? "").includes("Edit mode"))!;
+    expect(cell.querySelector(".rs-applies-when")).toBeNull();
+  });
 
   it("names the value the product's own UI names", () => {
     const host = mountOptioned();

@@ -84,6 +84,7 @@ describe("resolveMetadata", () => {
       method: "exact" as const,
       // Stated, not omitted: Binding requires both — see bind.ts.
       defaultReading: undefined,
+      appliesWhenReading: undefined,
       shippedReading: undefined,
     };
     const seenBindings: (Binding | undefined)[] = [];

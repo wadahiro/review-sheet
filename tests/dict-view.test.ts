@@ -556,7 +556,10 @@ describe("the command line", () => {
     expect(r.exitCode, r.stderr.toString()).toBe(0);
     const out = r.stdout.toString();
     expect(out).toMatch(/Fresh/);
-    expect(out).toMatch(/Mode.*spec: type\/scope\/options changed/);
+    // The label names the field that MOVED. It used to read
+    // "type/scope/options" whatever had changed, so a release that only
+    // started gating a setting on a sibling was reported as a changed type.
+    expect(out).toMatch(/Mode.*spec: type changed/);
   });
 
   // Keycloak is three dictionaries and one install: files of one version are one

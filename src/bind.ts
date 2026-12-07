@@ -151,6 +151,11 @@ export type Binding = {
   // from the whole catalog. Optional means a constructor that forgets a field
   // still compiles; this way the compiler names it.
   defaultReading: Reading | undefined;
+  // Which reading answered for `applies_when`. The WORDING depends on it: a
+  // condition seen on the product's own screen witnesses where the control
+  // appears, which is a narrower claim than the setting having no effect —
+  // see providers/dictionary.ts's sayAppliesWhen.
+  appliesWhenReading: Reading | undefined;
   // The reading for the SHIPPED value, where the entry has one. A second field
   // and not a second use of the one above, because they answer different
   // questions and a document routinely has both: a package's file states one,
@@ -498,6 +503,7 @@ export function bindKey(key: string, dictKey: ProjectDictKey, sources: readonly 
         ...(source.binding.lang === undefined ? {} : { lang: source.binding.lang }),
         docProvenance: source.doc.provenance,
         defaultReading: readingFor(source.doc, source.doc.parameters[dictKeyHit], "default"),
+        appliesWhenReading: readingFor(source.doc, source.doc.parameters[dictKeyHit], "applies_when"),
         shippedReading: readingFor(source.doc, source.doc.parameters[dictKeyHit], "shipped"),
       };
     }

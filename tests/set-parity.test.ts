@@ -85,6 +85,17 @@ const MODEL = {
             // readings then agree about showing nothing, which is a comparison
             // agreeing about a case neither side has.
             { key: "y", value: "off", default_by: "decided by x: 1 \u2192 on / 2 \u2192 off", description: "Y" },
+            // A row the product only offers under a CONDITION. Here for the
+            // same reason the row above it is: the sentence rides under the
+            // description, which is a place one reading could print and the
+            // other not — and it is written into the markdown as a marker, so
+            // the two readings agree only if the marker survives the round trip.
+            //
+            // It has a value AND a default, which is the whole difference from
+            // `default_by`: a condition is not an answer to "what holds if
+            // nobody sets it", and a row carrying both is what the comparison
+            // has to agree about.
+            { key: "z", value: "relay", default: "localhost", description: "Z", applies_when: "the product shows this only when x is 1" },
           ],
         },
       ],

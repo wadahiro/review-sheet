@@ -875,6 +875,17 @@ export type ParameterBase = {
   // read as changed. A row carrying this has no `default` at all, which is the
   // dictionary's own rule (`default_by` carries none).
   default_by?: LangText;
+  // THE SIBLING THIS ROW DEPENDS ON, as one sentence: the product offers this
+  // setting only while another of its settings holds a particular value —
+  // filled by enrich from the bound dictionary's `applies_when` and composed
+  // there, for the same reason `default_by` above is.
+  //
+  // Beside everything else rather than in place of it, which is the whole
+  // difference from `default_by`: such a row has a value, a default and a
+  // description, each correct in itself, and the condition is the one thing a
+  // reviewer cannot read off any of them. A value that is set and in force only
+  // under a condition nothing states is the failure this field exists to stop.
+  applies_when?: LangText;
   // The values this setting may take, with the product's own name for each —
   // see ParamOption. Filled by enrich from the bound dictionary, and a
   // FIRST-CLASS field rather than an `extra` entry precisely because the label

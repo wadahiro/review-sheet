@@ -432,6 +432,14 @@ function enrichParam(
       param.default_by = resolved.default_by;
       wrote = true;
     }
+    // THE SIBLING this row depends on. Fill-only like the rest, and with no
+    // condition on the row's own `default` — unlike `default_by` above, this is
+    // not an answer to "what holds when nobody sets it" and a row that has a
+    // default needs it just as much.
+    if (resolved.applies_when !== undefined && param.applies_when === undefined) {
+      param.applies_when = resolved.applies_when;
+      wrote = true;
+    }
     if (resolved.options !== undefined && param.options === undefined) {
       param.options = resolved.options;
       wrote = true;

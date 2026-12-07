@@ -1119,6 +1119,18 @@ code {
   font-size: 0.85em;
   overflow-wrap: anywhere;
 }
+/* THE CONDITION a setting is offered under, under the product's own help. Set
+   off by a rule down its leading edge rather than by colour alone: it is a
+   sentence this tool composed sitting under a paragraph the product wrote, and
+   a reader has to be able to tell them apart at a glance. */
+.rs-applies-when {
+  margin-top: 0.35em;
+  padding-left: 0.5em;
+  border-left: 2px solid var(--rs-border);
+  color: var(--rs-text-muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
 /* What the product's FORM offers, where the default column has no answer of
    its own. Quieter than the option label beside it and in the same muted ink as
    the "-" it annotates: it is the weakest thing the column can say, and must

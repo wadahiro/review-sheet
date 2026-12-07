@@ -112,9 +112,15 @@ export function buildDiffModel(
       // list. Gated on what diffParam found, so the two can never disagree
       // about whether something changed.
       for (const f of classified.fields) {
-        if (f.field !== "type" && f.field !== "scope" && f.field !== "options" && f.field !== "prefill") continue;
+        if (f.field !== "type" && f.field !== "scope" && f.field !== "options" && f.field !== "prefill" && f.field !== "applies_when") continue;
         const text = (p: ParamData): string | undefined =>
-          f.field === "options" ? optionsText(p.options, "en") : f.field === "prefill" ? p.prefill : p.extra?.[f.field];
+          f.field === "options"
+            ? optionsText(p.options, "en")
+            : f.field === "prefill"
+              ? p.prefill
+              : f.field === "applies_when"
+                ? (pickLang(p.applies_when, "en") ?? undefined)
+                : p.extra?.[f.field];
         const was = text(from) ?? "";
         const now = text(to) ?? "";
         if (was === now) continue;
@@ -136,6 +142,15 @@ export function buildDiffModel(
         // second.
         if (f.field === "prefill") {
           param.prefill = `${was === "" ? "—" : was} → ${now === "" ? "—" : now}`;
+        } else if (f.field === "applies_when") {
+          // BOTH SIDES, for `prefill`'s reason exactly: this renders under the
+          // description rather than as a cell of its own, so a review targeting
+          // it reaches nothing and the reader would be shown the old condition
+          // with no sign it had moved. A setting that BECAME conditional is the
+          // more important half of this, and its old side offers nothing — an
+          // em dash, never a blank, since "it gained a condition" and "it has
+          // one" are different statements.
+          param.applies_when = `${was === "" ? "—" : was} → ${now === "" ? "—" : now}`;
         } else if (to.extra?.[f.field] !== undefined || from.extra?.[f.field] !== undefined) {
           param.extra = { ...(param.extra ?? {}), [f.field]: was };
         }

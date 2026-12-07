@@ -246,6 +246,7 @@ export function dictionaryToInput(
       method: "exact",
       docProvenance: doc.provenance,
       defaultReading: readingFor(doc, entry, "default"),
+      appliesWhenReading: readingFor(doc, entry, "applies_when"),
       shippedReading: readingFor(doc, entry, "shipped"),
     });
   }

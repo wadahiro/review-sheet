@@ -28,7 +28,7 @@ import { evidencePreviews, withoutEvidence } from "./evidence.js";
 import { inZone, knownZone } from "./instant.js";
 import { computeApply } from "./apply.js";
 import { verifySources } from "./verify.js";
-import { diffSheets, type CategoryDiff, type DiffResult } from "./diff.js";
+import { diffSheets, SPEC_FIELDS, type CategoryDiff, type DiffResult } from "./diff.js";
 import { buildInputWithReport, type Format, type ExtractOptions } from "./extract.js";
 import { getParser, listParsers } from "./parser.js";
 import { enrich, ScaffoldableBuildError, renderScaffold } from "./enrich.js";
@@ -2652,7 +2652,13 @@ program
               : methodOnlyRow
                 ? " (basis: the same default, known differently)"
                 : p.changed.includes("spec")
-                  ? " (spec: type/scope/options changed)"
+                  // NAMING THE FIELDS THAT MOVED, not the kind's membership: the
+                  // label used to read "type/scope/options" whatever had
+                  // changed, so a release that only started gating a setting on
+                  // a sibling was reported as a changed type. A fixed list is a
+                  // judgment inside a report, and a report has no way to be
+                  // wrong about one.
+                  ? ` (spec: ${[...new Set(p.fields.filter((f) => (SPEC_FIELDS as readonly string[]).includes(f.field)).map((f) => f.field))].join("/")} changed)`
                   : "";
           console.log(`${mark[p.status]} ${sheetName} > ${cat.path} > ${p.key}${cells ? `: ${cells}` : ""}${kinds}`);
         }

@@ -26,7 +26,7 @@ function ctx(overrides: Partial<MetadataContext> = {}): MetadataContext {
 // precedence) and its "loadBindSources" tests (metadataDirs search order,
 // missing-file error).
 function binding(entry: DictionaryParam, overrides: Partial<Binding> = {}): Binding {
-  // The two resolved readings are stated rather than omitted because Binding
+  // The resolved readings are stated rather than omitted because Binding
   // requires them — see bind.ts for why they are not optional.
   return {
     product: "nginx",
@@ -35,6 +35,7 @@ function binding(entry: DictionaryParam, overrides: Partial<Binding> = {}): Bind
     entry,
     method: "exact",
     defaultReading: undefined,
+    appliesWhenReading: undefined,
     shippedReading: undefined,
     ...overrides,
   };

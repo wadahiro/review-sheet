@@ -123,6 +123,12 @@ export type MarkdownRow = {
   // one of those: the sheet then says it in its own words, and a row carrying
   // nothing at all reads as an ordinary `true`.
   presence?: string;
+  // THE SIBLING THIS ROW DEPENDS ON, as the sentence the sheet shows — a fact
+  // about the PRODUCT, so no edit to a value can contradict it, which is the
+  // rule that decides what may be a marker at all. Written as a marker rather
+  // than as a column because it is a question asked of a handful of rows and
+  // not of every one: measured on one release, 23 of a realm's ~200 settings.
+  applies?: string;
   // Where this row's default was READ, when a distribution's shipped file
   // supplied it rather than the product's documentation. The sheet prints it
   // beside the default, because a product's own documentation and the file a
@@ -375,6 +381,7 @@ function rowOf(p: ParamData, instances: string[], l: Lang, path: string[], opts:
     ...(p.covered_by?.functional === undefined ? {} : { coveredByTest: p.covered_by.functional }),
     ...(p.absent_where_unlisted === true ? { absent: true as const } : {}),
     ...(p.presence === true ? { presence: lang(p.presence_label, l) } : {}),
+    ...(p.applies_when === undefined ? {} : { applies: lang(p.applies_when, l) }),
     ...(p.default_from === undefined ? {} : { defaultFrom: p.default_from }),
     ...(p.prefill === undefined ? {} : { prefill: p.prefill }),
     // Only on a row whose default is what is IN FORCE, and only for the two
@@ -816,6 +823,7 @@ export function renderSheetMarkdown(doc: MarkdownSheet): string {
         (row.coveredBy === undefined ? "" : cellMark("cover", row.coveredBy)) +
         (row.coveredByTest === undefined ? "" : cellMark("covertest", row.coveredByTest)) +
         (row.presence === undefined ? "" : cellMark("presence", row.presence)) +
+        (row.applies === undefined ? "" : cellMark("applies", row.applies)) +
         (row.defaultFrom === undefined ? "" : cellMark("from", row.defaultFrom)) +
         (row.prefill === undefined ? "" : cellMark("prefill", row.prefill)) +
         (row.defaultMethod === undefined ? "" : cellMark("method", row.defaultMethod)) +
@@ -1273,6 +1281,12 @@ export function liftMarkdownSheet(text: string, instances: string[], l: Lang = "
         ...(presence === undefined
           ? {}
           : { presence: true as const, ...(presence === "" ? {} : { presence_label: presence }) }),
+        // The condition, back off the cell it was written into. A plain string
+        // here, which `pickLang` reads as the identity — the page was written
+        // in one language and carries no other.
+        ...(split.marks.find((m) => m.kind === "applies") === undefined
+          ? {}
+          : { applies_when: split.marks.find((m) => m.kind === "applies")!.value }),
         ...(split.marks.find((m) => m.kind === "from") === undefined
           ? {}
           : { default_from: split.marks.find((m) => m.kind === "from")!.value }),

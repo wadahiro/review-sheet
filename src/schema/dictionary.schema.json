@@ -289,6 +289,31 @@
             }
           }
         },
+        "applies_when": {
+          "description": "THE SIBLING THIS SETTING DEPENDS ON: the product offers it only while another of its settings holds a particular value. Carried BESIDE `default` and the row's value, unlike `default_by` — such a row has both, each correct in itself, and the condition is the one thing a reviewer cannot read off either. There is deliberately no conjunction: a condition read in part is a false statement about the product, so one that cannot be stated whole is not stated at all.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/appliesWhenTerm"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "any_of"
+              ],
+              "properties": {
+                "any_of": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "$ref": "#/definitions/appliesWhenTerm"
+                  },
+                  "description": "A disjunction: any one term switches the setting on."
+                }
+              }
+            }
+          ]
+        },
         "prefill": {
           "type": [
             "string",
@@ -370,7 +395,7 @@
             }
           }
         }
-              ]
+      ]
     },
     "paramOption": {
       "type": "object",
@@ -547,6 +572,42 @@
           }
         }
       ]
+    },
+    "appliesWhenTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "description": "One term: the sibling key, and what it has to hold. Neither `equals` nor `not_equals` means the sibling merely has to be set to something the product reads as on, which is the only shape a boolean toggle needs.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "The sibling that governs this setting, which must be a key of this same dictionary — checked by the loader, which the schema cannot do."
+        },
+        "equals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "The values that switch this setting on. Strings, like every value on a sheet. Each must be one the sibling's own `options` lists where it has them — checked by the loader."
+        },
+        "not_equals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "The values that switch this setting OFF; any other value switches it on."
+        }
+      },
+      "not": {
+        "required": [
+          "equals",
+          "not_equals"
+        ]
+      }
     }
   }
 }

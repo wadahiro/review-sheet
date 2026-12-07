@@ -166,6 +166,10 @@ export type MetadataResult = {
   // about which setting governs this one, and two providers' halves would
   // describe a dependency neither of them states.
   default_by?: LangText;
+  // The sibling this setting depends on — see Parameter.applies_when. Merged
+  // plainly for the same reason `default_by` is: it is ONE statement about a
+  // dependency, and two providers' halves would describe one neither states.
+  applies_when?: LangText;
   remarks?: LangText;
   docs_url?: string;
   type?: string;
@@ -278,6 +282,8 @@ export type ResolvedMetadata = {
   // What decides the default, where no single value is it — see
   // MetadataResult.default_by.
   default_by?: LangText;
+  // The sibling this setting depends on — see MetadataResult.applies_when.
+  applies_when?: LangText;
   remarks?: LangText;
   docs_url?: string;
   type?: string;
@@ -312,7 +318,7 @@ export type ResolvedMetadata = {
 // is a statement about the product's SCREEN — it is at its most useful on
 // exactly the rows that have no default for a companion to ride with, which is
 // the same argument `default_by` above makes.
-const PLAIN_MERGE_FIELDS = ["default", "default_by", "prefill", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
+const PLAIN_MERGE_FIELDS = ["default", "default_by", "applies_when", "prefill", "docs_url", "type", "scope", "options", "composite", "presence_label", "secret", "out_of_scope", "covered_by"] as const;
 
 // WHAT A DEFAULT CAME WITH, and why it is not in the list above.
 //

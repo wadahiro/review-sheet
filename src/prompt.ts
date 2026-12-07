@@ -94,6 +94,10 @@ export type ParamData = {
   // makes it depend on another setting — see Parameter.default_by. Shown in
   // place of `default`, which such a row does not have.
   default_by?: LangText | string;
+  // The sentence saying what SIBLING this setting depends on, where the product
+  // offers it only under a condition — see Parameter.applies_when. Beside the
+  // row's own value and default, never in place of either.
+  applies_when?: LangText | string;
   // The values this setting may take, with the product's own name for each —
   // labels are LangText in a built model and resolved to strings by the
   // viewer's localizeParam, so the language toggle switches them live.

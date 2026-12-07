@@ -1946,7 +1946,7 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
   // the parameter as the other axis. "values" expands to one column per instance
   // (Pattern B) or a single "value" column (Pattern A).
   type CellSpec =
-    | { kind: "review"; value: string; target: ReviewItem["target"]; field: string; className: string; isCode: boolean; copyable: boolean; unsetLabel?: string; valueLabel?: string; prefill?: string; display?: string; sharedRow?: boolean; prose?: boolean }
+    | { kind: "review"; value: string; target: ReviewItem["target"]; field: string; className: string; isCode: boolean; copyable: boolean; unsetLabel?: string; valueLabel?: string; prefill?: string; display?: string; sharedRow?: boolean; prose?: boolean; subline?: VNode | (VNode | null)[] | null }
     | { kind: "plain"; content: string | VNode; className: string; style: string };
 
   type TableLine = {
@@ -1959,7 +1959,10 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
     cell: (param: ParamData) => CellSpec;
   };
 
-  const descPresent = shown.some((p) => p.description);
+  // …or a condition under the description, and nothing else: the sentence rides
+  // in this column (see below), so a sheet whose rows carry a condition and no
+  // prose would have dropped the only place it is said.
+  const descPresent = shown.some((p) => p.description || p.applies_when);
   const remarksPresent = shown.some((p) => p.remarks);
   // The "Shipped" column (ansible recipe's `baseline:`) — shown only when some
   // row on this sheet actually carries one, same gating `descPresent`/
@@ -1995,6 +1998,17 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
         isCode: false,
         copyable: false,
         prose: true,
+        // THE CONDITION under the prose, and never inside it: the value of this
+        // cell is the text a review records and a change set targets, so a
+        // sentence this tool composed folded into it would be published as the
+        // product's own words — the same rule that keeps an option's name out
+        // of a value. It rides in this column because the condition is
+        // documentation about the setting, and in a column of its own it would
+        // be a question asked of every row when a handful carry it.
+        subline:
+          typeof param.applies_when === "string" && param.applies_when !== ""
+            ? html`<div class="rs-applies-when">${param.applies_when}</div>`
+            : null,
       }),
     });
   }
@@ -2208,7 +2222,7 @@ function ParamTable({ params, sheetName, sheetInstances, sheetIndex, categoryPat
           reviews=${reviews} reviewEnabled=${reviewEnabled}
           onOpenReview=${onOpenReview}
           className=${spec.className} isCode=${spec.isCode} copyable=${spec.copyable}
-          unsetLabel=${spec.unsetLabel} valueLabel=${spec.valueLabel} prefill=${spec.prefill} display=${spec.display} sharedRow=${spec.sharedRow} prose=${spec.prose} t=${t} />`
+          unsetLabel=${spec.unsetLabel} valueLabel=${spec.valueLabel} prefill=${spec.prefill} display=${spec.display} sharedRow=${spec.sharedRow} prose=${spec.prose} subline=${spec.subline} t=${t} />`
       : html`<td key=${cellKey} class=${spec.className} style=${spec.style}>${spec.content}</td>`;
 
   // Freeze boundary (normal view): pin icons in the leading-column headers.
