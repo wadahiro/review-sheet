@@ -5846,4 +5846,39 @@ describe("viewer: what the product's form offers", () => {
     expect(shown).toContain("1");
     expect(shown.toLowerCase()).toContain("form");
   });
+
+  // A ROW CAN CARRY BOTH, and they answer different questions: `default_by`
+  // says what applies per value of a sibling, `prefill` what the form put in
+  // the box. Neither is the other's summary, so the cell states both or it
+  // drops one of two measurements. The gating case is a `default_by` row with
+  // no single `default` at all: there the default cell reads as unset, which is
+  // exactly the branch the prefill annotation hangs off.
+  it("says both where a sibling decides the default and a form offered a value", () => {
+    const BOTH: ParameterSheetInput = {
+      metadata: { title: "t" },
+      sheets: [{
+        name: "clients",
+        instances: ["production"],
+        categories: [{
+          name: "Capability",
+          params: [{
+            key: "public_client", value: "true", description: "Client authentication",
+            prefill: "true",
+            default_by: { en: "decided by sibling: a to true / b to false / unset to false" },
+          }],
+        }],
+      }],
+    };
+    openSheetTab();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    render(h(Root, {
+      payload: { metadata: BOTH.metadata, versions: [{ version: "current", sheets: BOTH.sheets }] },
+      reviewEnabled: true, initialLang: "en", server: false,
+    }), host);
+    const text = (host.querySelector("tbody tr")?.textContent ?? "");
+    expect(text).toContain("decided by sibling");
+    expect(text).toContain("unset to false");
+    expect(notes(host).join(" ").toLowerCase()).toContain("form");
+  });
 });
