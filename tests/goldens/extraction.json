@@ -789,7 +789,7 @@
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-client@26.7.0.yml",
     "parser": "yaml",
     "count": 642,
-    "sha": "739cc175bfd71780"
+    "sha": "3b499c7369eb7dc4"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-defaults-26.7.0.json",
@@ -801,7 +801,7 @@
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-realm-26.7.0.json",
     "parser": "json",
     "count": 4251,
-    "sha": "1258c95870e35f71"
+    "sha": "7661c12ee87a65d7"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-realm@26.7.0.overlay.yml",
@@ -813,7 +813,7 @@
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak-realm@26.7.0.yml",
     "parser": "yaml",
     "count": 951,
-    "sha": "7d10660798a551e9"
+    "sha": "185b859dcaf7e600"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak@26.7.0.overlay.yml",
@@ -825,7 +825,7 @@
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/metadata/keycloak@26.7.0.yml",
     "parser": "yaml",
     "count": 1158,
-    "sha": "0f87b2b821fe579c"
+    "sha": "adc9b35a9cdb9786"
   },
   {
     "file": "tests/fixtures/projects/ansible-keycloak/review-sheet/sheet.yml",

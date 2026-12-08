@@ -1,6 +1,6 @@
 {
  "keycloak_version": "26.7.0",
- "extracted_by": "keycloak-config-extractor (realm half)",
+ "extracted_by": "review-sheet-dictionary (realm half)",
  "sources": {
   "field_space": "reflection over the representation classes in quay.io/keycloak/keycloak:26.7.0",
   "text": "admin console message bundles (en, ja) at tag 26.7.0",

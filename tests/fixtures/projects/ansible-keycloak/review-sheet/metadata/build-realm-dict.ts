@@ -1,6 +1,6 @@
 // Normalizer: keycloak-realm-<version>.json  ->  keycloak-realm@<version>.yml
 //
-// The input JSON is produced by the `keycloak-config-extractor` skill
+// The input JSON is produced by the `review-sheet-dictionary` skill
 // (github.com/wadahiro/agent-skills), `scripts/extract.sh <version> --realm`.
 // It combines four sources, each authoritative for one thing:
 //
@@ -16,7 +16,7 @@
 // `provenance: extracted` as its `en`.
 //
 // Regenerate after a Keycloak upgrade:
-//   /wadahiro-agent-skills:keycloak-config-extractor   (or run its
+//   /wadahiro-agent-skills:review-sheet-dictionary   (or run its
 //     scripts/extract.sh 26.7.0 --realm) > keycloak-realm-26.7.0.json
 //   bun run review-sheet/metadata/build-realm-dict.ts
 
@@ -137,10 +137,21 @@ const dict: DictionaryDoc = {
   // it is an enumeration and not a selection. What it cannot enumerate is
   // stated in the header notes below rather than left for a reader to find.
   coverage: "full",
-  generated_by:
-    "keycloak-config-extractor skill (scripts/extract.sh --realm) — RealmRepresentation + admin console " +
-    "message bundles and tab structure, quay.io/keycloak/keycloak:" +
-    VERSION,
+  // Each instrument, named, with what it answered for — see
+  // renderDictionary's header and the dictionary provider's `sources`.
+  readings: {
+    console: {
+      method: "console",
+      locator:
+        "review-sheet-dictionary skill (scripts/extract.sh --realm) — RealmRepresentation + admin console " +
+        "message bundles and tab structure, quay.io/keycloak/keycloak:" +
+        VERSION,
+    },
+  },
+  sources: {
+    description: "console",
+    group: "console",
+  },
   docs_url: "https://www.keycloak.org/docs-api/latest/rest-api/index.html#RealmRepresentation",
   parameters: params,
 };

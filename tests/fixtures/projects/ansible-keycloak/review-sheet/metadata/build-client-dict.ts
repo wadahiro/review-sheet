@@ -9,7 +9,7 @@
 // sheets, no ambiguity to resolve.
 //
 // Regenerate after a Keycloak upgrade (same snapshot as the realm dictionary):
-//   /wadahiro-agent-skills:keycloak-config-extractor   (or run its
+//   /wadahiro-agent-skills:review-sheet-dictionary   (or run its
 //     scripts/extract.sh 26.7.0 --realm) > keycloak-realm-26.7.0.json
 //   bun run review-sheet/metadata/build-client-dict.ts
 
@@ -105,10 +105,21 @@ const dict: DictionaryDoc = {
   // enumeration. The attribute keys beside it are NOT enumerable (see the
   // header notes); this is stated there rather than left implicit.
   coverage: "full",
-  generated_by:
-    "keycloak-config-extractor skill (scripts/extract.sh --realm) — ClientRepresentation + admin console " +
-    "message bundles and tab structure, quay.io/keycloak/keycloak:" +
-    VERSION,
+  // Each instrument, named, with what it answered for — see
+  // renderDictionary's header and the dictionary provider's `sources`.
+  readings: {
+    console: {
+      method: "console",
+      locator:
+        "review-sheet-dictionary skill (scripts/extract.sh --realm) — ClientRepresentation + admin console " +
+        "message bundles and tab structure, quay.io/keycloak/keycloak:" +
+        VERSION,
+    },
+  },
+  sources: {
+    description: "console",
+    group: "console",
+  },
   docs_url: "https://www.keycloak.org/docs-api/latest/rest-api/index.html#ClientRepresentation",
   parameters: params,
 };

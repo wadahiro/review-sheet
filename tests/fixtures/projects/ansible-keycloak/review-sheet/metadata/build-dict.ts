@@ -1,6 +1,6 @@
 // Normalizer: keycloak-defaults-<version>.json  ->  keycloak@<version>.yml
 //
-// The input JSON is produced by the `keycloak-config-extractor` skill
+// The input JSON is produced by the `review-sheet-dictionary` skill
 // (github.com/wadahiro/agent-skills), which reads Keycloak's own
 // `PropertyMappers` registry inside the official container image
 // (quay.io/keycloak/keycloak:<version>) and emits, per config key:
@@ -34,7 +34,7 @@
 // sheet.yml, which wins over the dictionary either way.
 //
 // Regenerate after a Keycloak upgrade:
-//   /wadahiro-agent-skills:keycloak-config-extractor   (or run its
+//   /wadahiro-agent-skills:review-sheet-dictionary   (or run its
 //     scripts/extract.sh 26.7.0 --server) > keycloak-defaults-26.7.0.json
 //   bun run review-sheet/metadata/build-dict.ts
 
@@ -185,10 +185,22 @@ const doc: DictionaryDoc = {
   // build.yml's "materialize"). The one thing outside it is spi-*, and that is
   // stated in the header notes rather than left for a reader to discover.
   coverage: "full",
-  generated_by:
-    "keycloak-config-extractor skill (scripts/extract.sh --server) — PropertyMappers registry in " +
-    "quay.io/keycloak/keycloak:" +
-    VERSION,
+  // Each instrument, named, with what it answered for — see
+  // renderDictionary's header and the dictionary provider's `sources`.
+  readings: {
+    mappers: {
+      method: "registry",
+      locator:
+        "review-sheet-dictionary skill (scripts/extract.sh --server) — PropertyMappers registry in " +
+        "quay.io/keycloak/keycloak:" +
+        VERSION,
+    },
+  },
+  sources: {
+    description: "mappers",
+    scope: "mappers",
+    group: "mappers",
+  },
   docs_url: "https://www.keycloak.org/server/all-config",
   parameters: params,
 };
